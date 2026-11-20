@@ -190,7 +190,6 @@
                   <button class="focus-action" id="focus-pause" type="button" hidden>Pause</button>
                   <button class="focus-action" id="focus-finish" type="button" hidden>Finish sprint now</button>
                   <button class="focus-action" id="focus-skip" type="button" hidden>Skip break</button>
-                  <button class="focus-action" id="focus-end" type="button" hidden>End</button>
                 </div>
                 <div class="focus-offer" id="focus-offer" hidden>
                   <div class="focus-actions">
@@ -653,7 +652,6 @@ const focusStartButton = document.getElementById("focus-start");
 const focusPauseButton = document.getElementById("focus-pause");
 const focusFinishButton = document.getElementById("focus-finish");
 const focusSkipButton = document.getElementById("focus-skip");
-const focusEndButton = document.getElementById("focus-end");
 const focusOffer = document.getElementById("focus-offer");
 const focusOfferBreakButton = document.getElementById("focus-offer-break");
 const focusOfferKeepButton = document.getElementById("focus-offer-keep");
@@ -3785,7 +3783,9 @@ function endFocus() {
   focusState.session = freshFocusSession();
   saveFocusState();
   render();
-  const message = logged ? `Done for now. ${logged} min saved.` : "Done for now. Minutes are saved.";
+  // This is the offer's exit, so the sprint's minutes were logged and
+  // announced already. Do not promise to save them twice.
+  const message = logged ? `Done for now. ${logged} min saved.` : "Done for now.";
   announce(message);
   showToast(message);
 }
@@ -4170,7 +4170,6 @@ function renderFocusPanel() {
   focusPauseButton.textContent = session.running ? "Pause" : "Resume";
   focusFinishButton.hidden = phase !== "focus";
   focusSkipButton.hidden = phase !== "break";
-  focusEndButton.hidden = idle || isOffer;
 
   focusOffer.hidden = !isOffer;
   if (isOffer) {
@@ -4313,7 +4312,6 @@ focusSkipButton.addEventListener("click", () => {
   announce("Break skipped.");
   showToast("Break skipped.");
 });
-focusEndButton.addEventListener("click", endFocus);
 focusOfferBreakButton.addEventListener("click", () => {
   if (focusState.session.offer === "break") beginFocus(focusState.session.taskId);
   else takeFocusBreak();
