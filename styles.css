@@ -4549,9 +4549,9 @@ body {
    the pair centers once the pane has room to spare. */
 .calendar-view.is-month .calendar-month-wrap {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  max-width: 646px;
+  align-items: stretch;
+  gap: 12px;
+  max-width: 650px;
   margin-inline: auto;
 }
 
@@ -4566,25 +4566,28 @@ body {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 2px;
-  width: 38px;
-  padding: 3px;
+  gap: 1px;
+  width: 44px;
+  padding: 4px;
   border: 1px solid var(--calendar-line);
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.72);
 }
 
+/* Twelve equal rows, so the rail is exactly as tall as the month it sits
+   beside instead of stopping short like a footnote. */
 .month-rail-btn {
-  height: 23px;
+  flex: 1 1 0;
+  min-height: 0;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--ns-secondary);
   font: inherit;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   cursor: pointer;
 }
@@ -4626,34 +4629,33 @@ body {
 }
 
 .calendar-month-head-cell {
-  padding: 5px 6px;
+  padding: 7px 8px;
   border-bottom: 1px solid var(--calendar-line);
   background: rgba(243, 238, 244, 0.86);
   color: var(--ns-secondary);
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 /* Month cells stay as short as an empty day allows and grow only when a day
    actually holds chips, so a quiet month reads as a compact grid instead of a
-   page of tall empty boxes. */
+   page of tall empty boxes. Only horizontal hairlines separate the weeks: a
+   full box around every cell turns the month into a spreadsheet. */
 .calendar-day {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  min-height: 64px;
-  padding: 4px 5px 3px;
-  border-right: 1px solid var(--calendar-line);
+  min-height: 68px;
+  padding: 5px 4px 4px;
   border-bottom: 1px solid var(--calendar-line);
   background: transparent;
   cursor: default;
 }
 
-.calendar-day:nth-child(7n) { border-right: 0; }
 .calendar-month-row:last-child .calendar-day { border-bottom: 0; }
 
 .calendar-day.is-outside { background: rgba(246, 242, 247, 0.62); }
@@ -4670,15 +4672,15 @@ body {
   align-self: flex-start;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
   color: var(--ns-secondary);
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -4721,17 +4723,17 @@ body {
 .calendar-chip {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
-  padding: 2px 5px;
+  padding: 1px 2px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 10.5px;
-  line-height: 1.35;
+  font-size: 10px;
+  line-height: 1.4;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -5167,8 +5169,13 @@ body {
 
   .calendar-day { min-height: 56px; }
   .calendar-month-head-cell { padding: 4px 4px; font-size: 8.5px; }
-  .calendar-add-mini { opacity: 1; }
   .calendar-week { min-width: 640px; }
+}
+
+/* A plus in every cell turns the month into a field of buttons. Pointer users
+   get it on hover; touch users have no hover, so it stays visible there. */
+@media (hover: none) {
+  .calendar-add-mini { opacity: 1; }
 }
 
 @media (max-width: 560px) {
