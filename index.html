@@ -490,11 +490,13 @@ const FOCUS_KEY = "random_notes_focus_v1";
 const FOCUS_DEFAULT_SETTINGS = { focusMin: 25, breakMin: 5, goalMin: 60, sound: true };
 // Three short motifs, so the ear knows what happened without reading the
 // screen: a rising arpeggio for a sprint, a two-note knock for a break, and a
-// small upward tick when a task is checked off.
+// small upward tick when a task is checked off. The gain is set for laptop
+// speakers: a pure sine at 0.06 read as silence at normal volume, while these
+// motifs peak near -10 dBFS without clipping when the notes overlap.
 const FOCUS_CHIMES = {
-  sprint: { notes: [523.25, 659.25, 783.99, 1046.5], gap: 0.15, hold: 0.55, gain: 0.06 },
-  break: { notes: [880, 659.25], gap: 0.26, hold: 0.4, gain: 0.06 },
-  done: { notes: [880, 1174.66], gap: 0.09, hold: 0.26, gain: 0.045 }
+  sprint: { notes: [523.25, 659.25, 783.99, 1046.5], gap: 0.15, hold: 0.55, gain: 0.22 },
+  break: { notes: [880, 659.25], gap: 0.26, hold: 0.4, gain: 0.2 },
+  done: { notes: [880, 1174.66], gap: 0.09, hold: 0.26, gain: 0.12 }
 };
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyCBt6sNfoVpKvAjjvdFt1JLAfHQ6_UNjSQ",
@@ -2386,6 +2388,42 @@ function renderCalendar(allTasks) {
   if (tray) calendarView.appendChild(tray);
 }
 
+function createMonthRail(year, month) {
+  const rail = document.createElement("div");
+  rail.className = "month-rail";
+  rail.setAttribute("role", "group");
+  rail.setAttribute("aria-label", "Jump to a month");
+  const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short" });
+  const longMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+
+  for (let index = 0; index < 12; index += 1) {
+    const target = new Date(year, index, 1);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "month-rail-btn";
+    button.dataset.month = String(index);
+    button.textContent = shortMonth.format(target);
+    button.setAttribute("aria-label", `Jump to ${longMonth.format(target)}`);
+    if (index === month) {
+      button.classList.add("is-current");
+      button.setAttribute("aria-current", "date");
+    }
+    button.addEventListener("click", () => {
+      if (index === month) return;
+      calendarCursor = new Date(year, index, 1);
+      // Land the roving focus inside the month that was just opened, so the
+      // arrow keys keep working from the calendar itself.
+      focusedDate = toDateInputValue(calendarCursor);
+      render();
+      const current = calendarView.querySelector(`.month-rail-btn[data-month="${index}"]`);
+      if (current) current.focus();
+    });
+    rail.appendChild(button);
+  }
+
+  return rail;
+}
+
 function renderMonthView(allTasks) {
   const year = calendarCursor.getFullYear();
   const month = calendarCursor.getMonth();
@@ -2514,7 +2552,14 @@ function renderMonthView(allTasks) {
     monthEl.appendChild(row);
   }
 
-  calendarView.appendChild(monthEl);
+  // A month is one card of twelve: the rail beside it is the other eleven, so
+  // comparing months is a click rather than a run of arrow presses. It stays
+  // out of the grid's width when the pane is too narrow to give both room.
+  const wrap = document.createElement("div");
+  wrap.className = "calendar-month-wrap";
+  wrap.appendChild(monthEl);
+  wrap.appendChild(createMonthRail(year, month));
+  calendarView.appendChild(wrap);
 }
 
 function renderWeekView(allTasks) {
@@ -3605,18 +3650,22 @@ function scheduleChimeNotes(context, chime, delaySeconds) {
   const nodes = [];
   chime.notes.forEach((frequency, index) => {
     const at = start + index * chime.gap;
-    const gain = context.createGain();
-    const osc = context.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(frequency, at);
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(chime.gain, at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + chime.hold);
-    osc.connect(gain);
-    gain.connect(context.destination);
-    osc.start(at);
-    osc.stop(at + chime.hold + 0.05);
-    nodes.push(osc);
+    // One sine has no body on small speakers: the octave partial is what makes
+    // the bell carry across a room without turning it into a beep.
+    [[frequency, 1], [frequency * 2, 0.28]].forEach(([tone, mix]) => {
+      const gain = context.createGain();
+      const osc = context.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(tone, at);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(chime.gain * mix, at + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + chime.hold);
+      osc.connect(gain);
+      gain.connect(context.destination);
+      osc.start(at);
+      osc.stop(at + chime.hold + 0.05);
+      nodes.push(osc);
+    });
   });
   return nodes;
 }
@@ -4339,7 +4388,7 @@ focusSoundToggle.addEventListener("click", () => {
     // Clicking On is a gesture, so this doubles as the audio unlock and a
     // short preview of what will ring when the timer ends.
     keepFocusAudioAwake();
-    playFocusChime("break");
+    playFocusChime("sprint");
   }
   const message = sound ? "Focus chimes on." : "Focus chimes off.";
   announce(message);
