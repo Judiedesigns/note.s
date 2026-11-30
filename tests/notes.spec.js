@@ -864,7 +864,6 @@ test("the calendar header keeps range, navigation, and actions on one line", asy
   await openPlannerSurface(page);
   await openCalendarView(page, "month");
 
-  const head = await page.locator(".todo-board > .panel-head").boundingBox();
   const nav = await page.locator("#calendar-nav").boundingBox();
   const tools = await page.locator(".planner-tools").boundingBox();
   const calendar = await page.locator("#calendar-view").boundingBox();
@@ -872,8 +871,9 @@ test("the calendar header keeps range, navigation, and actions on one line", asy
   // The nav and the actions sit on the title's line, not on a row beneath it.
   expect(Math.abs(nav.y - tools.y)).toBeLessThanOrEqual(2);
   expect(nav.x + nav.width).toBeLessThanOrEqual(tools.x + 1);
-  // The range keeps the whole left side of that line.
-  expect(nav.x).toBeGreaterThan(head.x + head.width * 0.5);
+  // The range owns the left side of that line; the nav starts clear of it.
+  const title = await page.locator("#view-title").boundingBox();
+  expect(nav.x).toBeGreaterThanOrEqual(title.x + title.width);
   // Nothing overlaps the grid below.
   expect(Math.max(nav.y + nav.height, tools.y + tools.height)).toBeLessThanOrEqual(calendar.y + 1);
 });
@@ -898,14 +898,14 @@ test("create button and quick capture follow Today or Calendar", async ({ page }
   await page.locator('#quick-kind [data-capture-kind="event"]').click();
   await expect(newItem).toHaveText(/New event/);
   await expect(page.locator("#task-quick-input")).toHaveAttribute("placeholder", /Add an event/);
-  // Chips share the row where the pane has room; on a narrow pane the full
-  // form (opened by the options button) holds the same two fields.
-  const shellWidth = await page.locator(".planner-shell").evaluate(el => el.clientWidth);
-  if (shellWidth > 660) {
-    await expect(page.locator("#quick-time-chip")).toBeVisible();
+  // The start time is the event's one necessary fact, so it stays at every
+  // pane width. Duration steps aside below 480px, where the options button
+  // opens the full form that holds the same field.
+  await expect(page.locator("#quick-time-chip")).toBeVisible();
+  const formWidth = await page.locator("#task-quick-form").evaluate(el => el.clientWidth);
+  if (formWidth > 480) {
     await expect(page.locator("#quick-duration-chip")).toBeVisible();
   } else {
-    await expect(page.locator("#quick-time-chip")).toBeHidden();
     await expect(page.locator("#quick-duration-chip")).toBeHidden();
   }
   // The capture date is already visible in the calendar selection; a passive

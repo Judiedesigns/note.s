@@ -2528,7 +2528,9 @@ body {
 
 .todo-board .panel-title {
   color: var(--ink);
-  font-size: 20px;
+  /* 18px keeps a long range ("Nov 29 – Dec 5, 2026") from towering over the
+     30px nav chips beside it, and matches the Month title's weight in place. */
+  font-size: 18px;
   font-weight: 500;
   letter-spacing: 0;
   line-height: 1.2;
@@ -4230,7 +4232,7 @@ body {
   }
 
   .todo-board > .panel-head { padding-bottom: 8px; }
-  .todo-board .panel-title { font-size: 19px; }
+  .todo-board .panel-title { font-size: 17px; }
 
   .main-pane.is-calendar > .panel-head {
     flex-direction: row;
@@ -4544,74 +4546,68 @@ body {
 
 .calendar-view.is-week { overflow-x: auto; }
 
-/* A month is one card of twelve. The rail beside it is the other eleven, so
-   comparing months is one click. The card keeps its compact reading width and
-   the pair centers once the pane has room to spare. */
-.calendar-view.is-month .calendar-month-wrap {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-  max-width: 650px;
-  margin-inline: auto;
-}
-
+/* A month is one card of twelve, and the other eleven now live in the head as
+   a sliding window. The grid takes the whole pane width the rail used to hold. */
 .calendar-view.is-month .calendar-month {
-  flex: 1 1 auto;
   min-width: 0;
-  max-width: none;
-  margin-inline: 0;
 }
 
-.month-rail {
-  display: flex;
-  flex: none;
-  flex-direction: column;
+.month-window {
+  display: inline-flex;
+  align-items: center;
   gap: 1px;
-  width: 44px;
-  padding: 4px;
-  border: 1px solid var(--calendar-line);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.72);
+  padding: 2px;
+  border: 1px solid rgba(77, 69, 88, 0.18);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.6);
 }
 
-/* Twelve equal rows, so the rail is exactly as tall as the month it sits
-   beside instead of stopping short like a footnote. */
-.month-rail-btn {
-  flex: 1 1 0;
-  min-height: 0;
+.month-window-btn {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: transparent;
   color: var(--ns-secondary);
   font: inherit;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
 }
 
-.month-rail-btn:hover {
+.month-window-btn:hover {
   background: rgba(109, 107, 198, 0.1);
   color: var(--accent-press);
 }
 
-.month-rail-btn:focus-visible {
+.month-window-btn:focus-visible {
   outline: 2px solid rgba(109, 107, 198, 0.45);
   outline-offset: -1px;
 }
 
-.month-rail-btn.is-current {
+.month-window-btn.is-current {
   background: rgba(109, 107, 198, 0.16);
   color: var(--accent-press);
   box-shadow: inset 0 0 0 1px rgba(109, 107, 198, 0.24);
 }
 
-/* The rail is a shortcut, not structure: when the window is narrow the seven
-   columns need every pixel, so it steps aside. */
-@container (max-width: 620px) {
-  .month-rail { display: none; }
+/* The dot marks the real current month while another one is open. */
+.month-window-btn.is-today::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.8;
 }
 
 /* Month */

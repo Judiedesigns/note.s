@@ -103,7 +103,13 @@ The app stores each account separately at `users/{uid}/planner/state`. The app m
 
 ## Preview
 
-Run a local server from this folder:
+Run a local server from this folder with `npm start`:
+
+```sh
+npm start
+```
+
+Or run Python directly:
 
 ```sh
 python3 -m http.server 5174 --bind 127.0.0.1
@@ -114,6 +120,8 @@ Then open:
 ```text
 http://127.0.0.1:5174/
 ```
+
+If the page is blank or stale after an interrupted session, hard-reload, or clear the site data for localhost.
 
 ## Tests
 

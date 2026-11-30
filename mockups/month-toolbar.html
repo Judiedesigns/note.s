@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Months in the toolbar — three ways</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --font-ui: "Lucida Grande", "Helvetica Neue", Arial, sans-serif;
+
+    --ink: #24232a;
+    --ink-soft: #3c3b44;
+    --muted: #6d6c75;
+    --muted-2: #7d7b85;
+
+    --accent: #6d6bc6;
+    --accent-hover: #5d5bbb;
+    --accent-press: #4f4c9d;
+    --accent-soft: rgba(109, 107, 198, 0.12);
+
+    --surface: #fffdfd;
+    --hairline: rgba(71, 64, 85, 0.16);
+    --hairline-strong: rgba(71, 64, 85, 0.26);
+    --calendar-line: rgba(71, 64, 85, 0.16);
+
+    --shadow-window:
+      0 26px 60px rgba(44, 35, 70, 0.3),
+      0 6px 16px rgba(44, 35, 70, 0.16),
+      0 0 0 0.5px rgba(44, 35, 70, 0.2);
+  }
+
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    min-height: 100vh;
+    padding: 44px 28px 72px;
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--ink);
+    background: #a99bb0 url("../bg-2.jpg") center / cover fixed no-repeat;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(228, 218, 234, 0.62);
+    backdrop-filter: saturate(0.9);
+  }
+
+  /* ---------- page scaffolding ---------- */
+
+  .page-head { max-width: 880px; margin: 0 auto 34px; color: #3b2f42; }
+
+  .page-head .eyebrow {
+    display: inline-block;
+    margin-bottom: 12px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.6);
+    border: 1px solid rgba(71, 64, 85, 0.18);
+    color: #55485d;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .page-head h1 { font-size: 25px; line-height: 1.2; letter-spacing: -0.01em; font-weight: 600; }
+  .page-head p { max-width: 70ch; margin-top: 9px; color: #473b4e; font-size: 13.5px; }
+
+  .lede { display: grid; gap: 6px; margin-top: 14px; list-style: none; }
+
+  .lede li {
+    position: relative;
+    max-width: 74ch;
+    padding-left: 18px;
+    color: #473b4e;
+    font-size: 12.5px;
+  }
+
+  .lede li::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 7px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    opacity: 0.7;
+  }
+
+  .lede b { color: #2c2133; font-weight: 600; }
+
+  .variant { max-width: 880px; margin: 0 auto 54px; }
+
+  .variant-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; color: #3b2f42; }
+
+  .variant-head .tag {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: rgba(63, 51, 70, 0.82);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .variant-head h2 { font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+
+  .variant-head .verdict {
+    margin-left: auto;
+    color: #4c3f53;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .variant-note { max-width: 78ch; margin: 0 0 16px 32px; color: #473b4e; font-size: 12.5px; }
+  .variant-note b { font-weight: 600; color: #2f2436; }
+
+  .width-label {
+    width: 585px;
+    margin: 0 auto 6px;
+    color: #5b4d62;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* ---------- window chrome ---------- */
+
+  .window {
+    position: relative;
+    width: 585px;
+    margin-inline: auto;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-window);
+    overflow: visible;
+  }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 11px;
+    border-bottom: 1px solid var(--hairline);
+    border-radius: 12px 12px 0 0;
+    background: linear-gradient(180deg, #fdfafc, #f2ecf4);
+  }
+
+  .lights { display: flex; gap: 5px; }
+
+  .lights i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: rgba(71, 64, 85, 0.22);
+    box-shadow: inset 0 0 0 0.5px rgba(71, 64, 85, 0.18);
+  }
+
+  .lights i:nth-child(1) { background: #d98a86; }
+  .lights i:nth-child(2) { background: #dcc07e; }
+  .lights i:nth-child(3) { background: #96b98f; }
+
+  .titlebar .title {
+    margin-inline: auto;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  .win-body { padding: 14px 16px 16px; }
+
+  /* ---------- panel head (matches the real planner) ---------- */
+
+  .panel-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding-bottom: 9px;
+    border-bottom: 0.5px solid var(--hairline);
+  }
+
+  .panel-title { font-size: 15px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; white-space: nowrap; }
+  .panel-sub { margin-top: 2px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+  .calendar-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: auto;
+    padding-top: 1px;
+  }
+
+  .nav-btn {
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    border: 1px solid rgba(77, 69, 88, 0.24);
+    border-radius: 7px;
+    background: linear-gradient(180deg, #fff, #eee8ef);
+    color: #51505a;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 1px 1px rgba(56, 46, 66, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+
+  .nav-btn:hover { background: linear-gradient(180deg, #fff, #f4eef5); color: var(--accent-press); }
+  .nav-btn:focus-visible { outline: 3px solid rgba(109, 107, 198, 0.35); outline-offset: 1px; }
+  .nav-today { font-weight: 600; }
+
+  .head-tools { display: flex; align-items: center; gap: 4px; padding-top: 1px; margin-left: auto; }
+
+  .new-task {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(79, 76, 157, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .new-task:hover { background: var(--accent-hover); }
+
+  .export {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid rgba(77, 69, 88, 0.18);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .export svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- month strip (variant 1) ---------- */
+
+  .month-strip {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    margin-top: 10px;
+    padding: 2px;
+    border: 1px solid var(--calendar-line);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  .strip-months { display: flex; flex: 1 1 auto; gap: 1px; min-width: 0; }
+
+  .strip-arrow {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #6d6c75;
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .strip-arrow:hover { background: rgba(109, 107, 198, 0.1); color: var(--accent-press); }
+
+  .month-chip {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .month-chip:hover { background: rgba(109, 107, 198, 0.1); color: var(--accent-press); }
+  .month-chip:focus-visible { outline: 2px solid rgba(109, 107, 198, 0.45); outline-offset: -1px; }
+
+  .month-chip.is-current {
+    background: rgba(109, 107, 198, 0.16);
+    color: var(--accent-press);
+    box-shadow: inset 0 0 0 1px rgba(109, 107, 198, 0.24);
+  }
+
+  .month-chip.is-today::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    width: 3px;
+    height: 3px;
+    margin-left: -1.5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.8;
+  }
+
+  .strip-today {
+    flex: none;
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .strip-today:hover { background: rgba(109, 107, 198, 0.1); color: var(--accent-press); }
+
+  /* ---------- month window (variant 3) ---------- */
+
+  .month-window {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+    padding: 2px;
+    border: 1px solid var(--calendar-line);
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.6);
+  }
+
+  .month-window .month-chip { width: 30px; height: 22px; flex: none; font-size: 9px; }
+
+  /* ---------- month button + pad (variant 2) ---------- */
+
+  .month-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid rgba(77, 69, 88, 0.24);
+    border-radius: 7px;
+    background: linear-gradient(180deg, #fff, #eee8ef);
+    color: #51505a;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1px 1px rgba(56, 46, 66, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+
+  .month-btn:hover { background: linear-gradient(180deg, #fff, #f4eef5); color: var(--accent-press); }
+  .month-btn[aria-expanded="true"] { background: linear-gradient(180deg, #f4f1fa, #e8e4f3); color: var(--accent-press); }
+  .month-btn .caret { font-size: 8px; opacity: 0.65; }
+
+  .pad-anchor { position: relative; display: inline-flex; }
+
+  .month-pad {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 5;
+    display: none;
+    grid-template-columns: repeat(6, 30px);
+    gap: 2px;
+    padding: 7px;
+    border: 1px solid rgba(71, 64, 85, 0.18);
+    border-radius: 10px;
+    background: #fffdfd;
+    box-shadow: 0 14px 30px rgba(44, 35, 70, 0.2), 0 0 0 0.5px rgba(44, 35, 70, 0.1);
+  }
+
+  .month-pad.is-open { display: grid; }
+  .month-pad .month-chip { height: 24px; width: 30px; flex: none; }
+
+  /* ---------- month grid ---------- */
+
+  .month-grid {
+    margin-top: 10px;
+    border: 1px solid var(--calendar-line);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.72);
+    overflow: hidden;
+  }
+
+  .dow {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    border-bottom: 1px solid var(--calendar-line);
+    background: #f4eff5;
+  }
+
+  .dow span {
+    padding: 6px 0 6px 8px;
+    color: #6d6c75;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+  }
+
+  .cells { display: grid; grid-template-columns: repeat(7, 1fr); }
+
+  .cell {
+    min-height: 58px;
+    padding: 5px 6px;
+    border-right: 1px solid rgba(71, 64, 85, 0.09);
+    border-bottom: 1px solid rgba(71, 64, 85, 0.09);
+    color: var(--ink-soft);
+    font-size: 11px;
+  }
+
+  .cell:nth-child(7n) { border-right: 0; }
+  .cell:nth-last-child(-n+7) { border-bottom: 0; }
+  .cell.is-out { color: #b3b0ba; background: rgba(71, 64, 85, 0.025); }
+
+  .cell .num {
+    display: inline-grid;
+    place-items: center;
+    min-width: 19px;
+    height: 19px;
+    border-radius: 50%;
+  }
+
+  .cell .num.is-today { background: var(--accent); color: #fff; font-weight: 700; }
+
+  /* ---------- add row ---------- */
+
+  .add-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding: 7px 10px;
+    border: 1px solid rgba(109, 107, 198, 0.28);
+    border-radius: 9px;
+    background: #fff;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .add-row .plus { color: var(--accent); font-size: 14px; }
+  .add-row .spacer { flex: 1 1 auto; }
+
+  .add-row .seg {
+    padding: 3px 8px;
+    border: 1px solid rgba(109, 107, 198, 0.3);
+    border-radius: 999px;
+    color: var(--accent-press);
+    font-size: 10.5px;
+    font-weight: 600;
+  }
+
+  .add-row .save {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(109, 107, 198, 0.18);
+    color: var(--accent-press);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  /* ---------- comparison ---------- */
+
+  .compare {
+    max-width: 880px;
+    margin: 6px auto 0;
+    padding: 18px 20px 20px;
+    border-radius: 14px;
+    background: rgba(255, 253, 253, 0.93);
+    box-shadow: 0 14px 34px rgba(44, 35, 70, 0.18), 0 0 0 0.5px rgba(44, 35, 70, 0.14);
+    color: var(--ink-soft);
+  }
+
+  .compare h2 { margin-bottom: 12px; font-size: 14px; font-weight: 600; color: var(--ink); }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+
+  th, td {
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--hairline);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  th {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  td:first-child { font-weight: 600; color: var(--ink); }
+  tr:last-child td { border-bottom: 0; }
+
+  .pick {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-press);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    vertical-align: 1px;
+  }
+
+  .note {
+    max-width: 880px;
+    margin: 18px auto 0;
+    padding: 14px 18px;
+    border-left: 3px solid var(--accent);
+    border-radius: 0 10px 10px 0;
+    background: rgba(255, 253, 253, 0.82);
+    color: #473b4e;
+    font-size: 12.5px;
+  }
+
+  .note b { color: #2f2436; }
+
+  .note code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(109, 107, 198, 0.14);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--accent-press);
+  }
+
+  @media (max-width: 700px) {
+    body { padding: 30px 16px 56px; }
+    .window, .width-label { width: 100%; max-width: 585px; }
+    .variant-head .verdict { display: none; }
+    .variant-note { margin-left: 0; }
+  }
+
+  /* Below ~620px the head cannot hold the full control, so the window drops
+     to three months and the Today shortcut folds away — the same point where
+     the real app already hides the side rail. */
+  @media (max-width: 620px) {
+    .panel-head { gap: 6px; }
+    .month-window .month-chip { width: 24px; font-size: 8px; letter-spacing: 0.01em; }
+    .month-window .month-chip:nth-child(n+4) { display: none; }
+    .month-window .strip-today { display: none; }
+    .month-btn { padding: 0 7px; font-size: 11px; }
+    .new-task { padding: 0 9px; }
+    table { font-size: 11px; }
+    th { white-space: normal; }
+    th, td { padding: 7px 7px; }
+  }
+
+  @media (max-width: 460px) {
+    .panel-head { gap: 4px; }
+    .panel-title { font-size: 14px; }
+    .month-window .month-chip { width: 23px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <span class="eyebrow">Planner · Month</span>
+  <h1>Move the months into the toolbar</h1>
+  <p>
+    You want the JAN–DEC rail off the right edge and up where <b>‹ Today ›</b> sits now. The catch is
+    arithmetic: the content panel is 585px wide and that little nav is only 115px of it. Twelve
+    three-letter months need about 480px. So there are three honest ways to do it — all live below,
+    and every one of them gives the calendar back the rail's 52px.
+  </p>
+  <ul class="lede">
+    <li><b>The rail costs 52px of grid width</b> (44px rail + 8px gap) for twelve shortcuts you use a
+      few times a month. Removing it widens every day cell.</li>
+    <li><b>Today is still reachable</b> in all three — the current month carries a dot, and a Today
+      control stays. Nothing is lost, it just moves.</li>
+    <li><b>Click any month below.</b> The grid, the title and the highlight all follow, so you can
+      judge the interaction and not just the picture.</li>
+  </ul>
+</header>
+
+<!-- ============ 1 ============ -->
+
+<section class="variant">
+  <div class="variant-head">
+    <span class="tag">1</span>
+    <h2>Year strip under the head</h2>
+    <span class="verdict">all twelve, always visible</span>
+  </div>
+  <p class="variant-note">
+    The rail unrolled into one row: twelve equal cells, arrows at both ends to step a month (which
+    also rolls the year), and Today on the right. It is the most literal reading of your request —
+    every month is one click away, no popover, no hidden half. <b>Costs 38px of height</b> and buys
+    back the 52px of width the rail was holding.
+  </p>
+
+  <div class="width-label">Content panel · 585px · rail removed</div>
+
+  <div class="window" data-planner data-start-year="2026" data-start-month="1">
+    <div class="titlebar">
+      <span class="lights"><i></i><i></i><i></i></span>
+      <span class="title">Planner</span>
+      <span style="width:34px"></span>
+    </div>
+    <div class="win-body">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title" data-title>February 2026</h2>
+          <p class="panel-sub">0 open · 0 items</p>
+        </div>
+        <div class="head-tools">
+          <button class="new-task" type="button"><span aria-hidden="true">+</span> New task</button>
+          <button class="export" type="button" aria-label="Export plan">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3.5"/><path d="M3 10h18M8 3v4M16 3v4M12 13.5v5m0 0 2-2m-2 2-2-2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="month-strip" role="group" aria-label="Jump to a month">
+        <button class="strip-arrow" type="button" data-strip-step="-1" aria-label="Previous month">‹</button>
+        <div class="strip-months" data-strip></div>
+        <button class="strip-arrow" type="button" data-strip-step="1" aria-label="Next month">›</button>
+        <button class="strip-today" type="button" data-today>Today</button>
+      </div>
+
+      <div class="month-grid" data-grid></div>
+      <div class="add-row">
+        <span class="plus" aria-hidden="true">+</span> Add a task…
+        <span class="spacer"></span>
+        <span class="seg">Task</span>
+        <span>Event</span>
+        <span class="save">Save</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2 ============ -->
+
+<section class="variant">
+  <div class="variant-head">
+    <span class="tag">2</span>
+    <h2>Month button + pad</h2>
+    <span class="verdict">quietest, one row kept</span>
+  </div>
+  <p class="variant-note">
+    The Today button becomes <b>“Feb 2026 ▾”</b>; clicking it drops a 6×2 pad of months underneath.
+    The head row keeps its exact height and the calendar gains the rail's width with no new row.
+    The trade is a click: the months are one gesture away instead of one glance.
+    <b>Shown open so you can see the pad.</b>
+  </p>
+
+  <div class="width-label">Content panel · 585px · rail removed</div>
+
+  <div class="window" data-planner data-start-year="2026" data-start-month="1" data-pad-open>
+    <div class="titlebar">
+      <span class="lights"><i></i><i></i><i></i></span>
+      <span class="title">Planner</span>
+      <span style="width:34px"></span>
+    </div>
+    <div class="win-body">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title" data-title>February 2026</h2>
+          <p class="panel-sub">0 open · 0 items</p>
+        </div>
+        <div class="calendar-nav">
+          <button class="nav-btn" type="button" data-step="-1" aria-label="Previous month">‹</button>
+          <span class="pad-anchor">
+            <button class="month-btn" type="button" data-pad-btn aria-expanded="true" aria-haspopup="true">
+              <span data-pad-label>Feb 2026</span>
+              <span class="caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="month-pad is-open" data-pad role="group" aria-label="Jump to a month"></div>
+          </span>
+          <button class="nav-btn" type="button" data-step="1" aria-label="Next month">›</button>
+        </div>
+        <div class="head-tools">
+          <button class="new-task" type="button"><span aria-hidden="true">+</span> New task</button>
+          <button class="export" type="button" aria-label="Export plan">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3.5"/><path d="M3 10h18M8 3v4M16 3v4M12 13.5v5m0 0 2-2m-2 2-2-2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="month-grid" data-grid></div>
+      <div class="add-row">
+        <span class="plus" aria-hidden="true">+</span> Add a task…
+        <span class="spacer"></span>
+        <span class="seg">Task</span>
+        <span>Event</span>
+        <span class="save">Save</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 3 ============ -->
+
+<section class="variant">
+  <div class="variant-head">
+    <span class="tag">3</span>
+    <h2>Six-month window in the Today slot</h2>
+    <span class="verdict">recommended</span>
+  </div>
+  <p class="variant-note">
+    Half the year lives exactly where Today is now, with ‹ › at the ends. Step the month and the
+    window slides with you, so the two neighbours are always in reach and the year never needs a
+    separate control. <b>No new row, no popover, no lost height</b> — the head stays one line and the
+    grid keeps the 52px. The twelve are two clicks apart instead of one.
+  </p>
+
+  <div class="width-label">Content panel · 585px · rail removed</div>
+
+  <div class="window" data-planner data-start-year="2026" data-start-month="1" data-window="5">
+    <div class="titlebar">
+      <span class="lights"><i></i><i></i><i></i></span>
+      <span class="title">Planner</span>
+      <span style="width:34px"></span>
+    </div>
+    <div class="win-body">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title" data-title>February 2026</h2>
+          <p class="panel-sub">0 open · 0 items</p>
+        </div>
+        <div class="month-window" role="group" aria-label="Jump to a month">
+          <button class="strip-arrow" type="button" data-step="-1" aria-label="Previous month">‹</button>
+          <span class="strip-months" data-window-months style="flex:none"></span>
+          <button class="strip-arrow" type="button" data-step="1" aria-label="Next month">›</button>
+          <button class="strip-today" type="button" data-today>Today</button>
+        </div>
+        <div class="head-tools">
+          <button class="new-task" type="button"><span aria-hidden="true">+</span> New task</button>
+          <button class="export" type="button" aria-label="Export plan">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3.5"/><path d="M3 10h18M8 3v4M16 3v4M12 13.5v5m0 0 2-2m-2 2-2-2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="month-grid" data-grid></div>
+      <div class="add-row">
+        <span class="plus" aria-hidden="true">+</span> Add a task…
+        <span class="spacer"></span>
+        <span class="seg">Task</span>
+        <span>Event</span>
+        <span class="save">Save</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="compare">
+  <h2>What each one costs</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Option</th>
+        <th>Where the months live</th>
+        <th>Height</th>
+        <th>Watch out for</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>1 · Year strip</td>
+        <td>Own row under the head</td>
+        <td>+38px</td>
+        <td>Twelve cells across 480px means ~40px each — fine at this width, cramped once the window narrows. The rail's job moves down a row.</td>
+      </tr>
+      <tr>
+        <td>2 · Month button + pad</td>
+        <td>Behind the Today button</td>
+        <td>0px</td>
+        <td>Months are one click away, not one glance. Needs open/close, Escape, and click-outside handling.</td>
+      </tr>
+      <tr>
+        <td>3 · Six-month window <span class="pick">pick</span></td>
+        <td>Exactly where Today is</td>
+        <td>0px</td>
+        <td>The window slides on every step, so the chips move under the cursor. Only six of twelve are visible at once.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<div class="note">
+  <b>Mapping to the real panel:</b> delete the rail (<code>buildMonthRail()</code> and
+  <code>.month-rail</code>), keep <code>#calendar-prev</code>/<code>#calendar-next</code> as the
+  step buttons, and point <code>#calendar-today</code> at the current month. The strip is built from
+  the same twelve buttons the rail already renders, so the click handler and
+  <code>.is-current</code> state carry over untouched — this is a relocation, not a rewrite. The
+  grid gets <code>+52px</code> of width for free because the rail's column disappears.
+</div>
+
+<script>
+  const MONTHS = ["January", "February", "March", "April", "May", "June",
+                  "July", "August", "September", "October", "November", "December"];
+  const SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+                 "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  const DOW = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  const TODAY = new Date(2026, 10, 29);
+
+  const isSameMonth = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth();
+
+  function chip(label, index, state, attrs = "") {
+    const current = index === state.month ? " is-current" : "";
+    const today = index === TODAY.getMonth() && state.year === TODAY.getFullYear() ? " is-today" : "";
+    return `<button class="month-chip${current}${today}" type="button" data-month="${index}" aria-pressed="${index === state.month}" ${attrs}>${label}</button>`;
+  }
+
+  function renderGrid(host, year, month) {
+    const first = new Date(year, month, 1);
+    const lead = first.getDay();
+    const days = new Date(year, month + 1, 0).getDate();
+    const rows = Math.ceil((lead + days) / 7);
+    const cells = [];
+
+    for (let i = 0; i < rows * 7; i += 1) {
+      const d = new Date(year, month, i - lead + 1);
+      const out = d.getMonth() !== month;
+      const today = d.getFullYear() === TODAY.getFullYear()
+        && d.getMonth() === TODAY.getMonth()
+        && d.getDate() === TODAY.getDate();
+      cells.push(
+        `<div class="cell${out ? " is-out" : ""}">` +
+          `<span class="num${today ? " is-today" : ""}">${d.getDate()}</span>` +
+        `</div>`
+      );
+    }
+
+    host.innerHTML =
+      `<div class="dow">${DOW.map(d => `<span>${d}</span>`).join("")}</div>` +
+      `<div class="cells">${cells.join("")}</div>`;
+  }
+
+  document.querySelectorAll("[data-planner]").forEach(root => {
+    const state = {
+      year: Number(root.dataset.startYear),
+      month: Number(root.dataset.startMonth)
+    };
+    const windowSize = Number(root.dataset.window || 0);
+    const title = root.querySelector("[data-title]");
+    const grid = root.querySelector("[data-grid]");
+    const strip = root.querySelector("[data-strip]");
+    const winMonths = root.querySelector("[data-window-months]");
+    const pad = root.querySelector("[data-pad]");
+    const padBtn = root.querySelector("[data-pad-btn]");
+    const padLabel = root.querySelector("[data-pad-label]");
+
+    function paint() {
+      title.textContent = MONTHS[state.month] + " " + state.year;
+      renderGrid(grid, state.year, state.month);
+
+      if (strip) {
+        strip.innerHTML = SHORT.map((label, i) => chip(label, i, state)).join("");
+      }
+
+      if (winMonths) {
+        // A sliding window: the selected month sits third from the left, so its
+        // neighbours are always reachable without hunting.
+        const start = Math.min(Math.max(state.month - 2, 0), 12 - windowSize);
+        const parts = [];
+        for (let i = start; i < start + windowSize; i += 1) {
+          parts.push(chip(SHORT[i], i, state));
+        }
+        winMonths.innerHTML = parts.join("");
+      }
+
+      if (pad) {
+        pad.innerHTML = SHORT.map((label, i) => chip(label, i, state)).join("");
+      }
+
+      if (padLabel) {
+        padLabel.textContent = SHORT[state.month][0] + SHORT[state.month].slice(1).toLowerCase() + " " + state.year;
+      }
+    }
+
+    function go(delta) {
+      const d = new Date(state.year, state.month + delta, 1);
+      state.year = d.getFullYear();
+      state.month = d.getMonth();
+      paint();
+    }
+
+    root.addEventListener("click", event => {
+      const monthBtn = event.target.closest("[data-month]");
+      if (monthBtn) {
+        state.month = Number(monthBtn.dataset.month);
+        paint();
+        return;
+      }
+
+      const step = event.target.closest("[data-step], [data-strip-step]");
+      if (step) {
+        go(Number(step.dataset.step || step.dataset.stripStep));
+        return;
+      }
+
+      if (event.target.closest("[data-today]")) {
+        state.year = TODAY.getFullYear();
+        state.month = TODAY.getMonth();
+        paint();
+        return;
+      }
+
+      if (event.target.closest("[data-pad-btn]") && pad) {
+        const open = pad.classList.toggle("is-open");
+        padBtn.setAttribute("aria-expanded", String(open));
+        return;
+      }
+
+      if (pad && !event.target.closest("[data-pad]")) {
+        pad.classList.remove("is-open");
+        padBtn.setAttribute("aria-expanded", "false");
+      }
+    });
+
+    paint();
+  });
+</script>
+</body>
+</html>

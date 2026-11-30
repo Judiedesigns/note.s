@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261118a">
+<link rel="stylesheet" href="styles.css?v=ui-20261130a">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -126,8 +126,12 @@
               </div>
               <div class="calendar-nav" id="calendar-nav" hidden>
                 <button class="calendar-nav-btn" id="calendar-prev" type="button" aria-label="Previous month">‹</button>
-                <button class="calendar-nav-btn calendar-nav-today" id="calendar-today" type="button" aria-label="Jump to today in the calendar" title="Jump to today">Today</button>
+                <!-- The twelve months used to be a rail beside the grid. They live
+                     here now, a few at a time, and the rail's width goes back to
+                     the days. Filled by renderMonthWindow(). -->
+                <div class="month-window" id="month-window" role="group" aria-label="Jump to a month" hidden></div>
                 <button class="calendar-nav-btn" id="calendar-next" type="button" aria-label="Next month">›</button>
+                <button class="calendar-nav-btn calendar-nav-today" id="calendar-today" type="button" aria-label="Jump to today in the calendar" title="Jump to today">Today</button>
               </div>
               <p class="count" id="task-count">0 tasks</p>
             </div>
@@ -621,6 +625,15 @@ const taskList = document.getElementById("task-list");
 const calendarView = document.getElementById("calendar-view");
 const plannerPane = document.querySelector(".planner-window .main-pane");
 const calendarNav = document.getElementById("calendar-nav");
+const monthWindow = document.getElementById("month-window");
+// How many months the head can hold is measured at runtime; these are the
+// pieces that measurement needs. They live here, above the first render, so
+// a restored Month view never touches them before they exist. Three is the
+// ceiling: the open month with one neighbour each side. Five fitted on a wide
+// window but read as the rail again, so the head never grows past this.
+const MONTH_WINDOW_MAX = 3;
+const MONTH_CHIP_WIDTH = 30;
+let monthWindowSlots = 0;
 const plannerViewTabs = document.getElementById("planner-view-tabs");
 const calendarPrevButton = document.getElementById("calendar-prev");
 const calendarTodayButton = document.getElementById("calendar-today");
@@ -970,6 +983,15 @@ calendarTodayButton.addEventListener("click", () => {
 });
 
 calendarView.addEventListener("keydown", handleCalendarKeydown);
+
+// The head's width follows the window and the title's width follows the month's
+// name, so the month window re-measures itself whenever the pane changes size.
+const monthWindowObserver = new ResizeObserver(() => {
+  if (activeView !== "month") return;
+  if (monthWindowCapacity() === monthWindowSlots) return;
+  renderMonthWindow(calendarCursor.getFullYear(), calendarCursor.getMonth());
+});
+monthWindowObserver.observe(viewTitle.closest(".panel-head"));
 
 // The day panel is a companion card, not a modal: there is no scrim to click,
 // so a click anywhere outside it dismisses it. Clicks inside the calendar are left
@@ -2021,6 +2043,7 @@ function render() {
   const visibleTasks = calendarMode ? getCalendarItems(allTasks) : getAgendaItems(allTasks);
   const notes = items.filter(item => item.type === "note" && !item.deletedAt);
   const visibleNotes = getVisibleNotes(notes);
+  const focusAnchor = getCalendarFocusAnchor();
   taskList.innerHTML = "";
   calendarView.innerHTML = "";
   noteList.innerHTML = "";
@@ -2038,6 +2061,12 @@ function render() {
   taskList.hidden = calendarMode;
   calendarView.hidden = !calendarMode;
   calendarNav.hidden = !calendarMode;
+  if (activeView === "month") {
+    renderMonthWindow(calendarCursor.getFullYear(), calendarCursor.getMonth());
+  } else {
+    monthWindow.hidden = true;
+    monthWindow.replaceChildren();
+  }
   plannerPane.classList.toggle("is-calendar", calendarMode);
 
   if (calendarMode) {
@@ -2045,6 +2074,8 @@ function render() {
   } else {
     renderAgenda(visibleTasks);
   }
+
+  restoreCalendarFocus(focusAnchor);
 
   if (!dayPopup.hidden) renderDayPopup(dayPopupDate);
 
@@ -2388,19 +2419,43 @@ function renderCalendar(allTasks) {
   if (tray) calendarView.appendChild(tray);
 }
 
-function createMonthRail(year, month) {
-  const rail = document.createElement("div");
-  rail.className = "month-rail";
-  rail.setAttribute("role", "group");
-  rail.setAttribute("aria-label", "Jump to a month");
+// The twelve months used to be a rail beside the grid. They now sit in the
+// head, a few at a time, so the rail's 52px goes back to the day cells. How
+// many fit is measured rather than guessed: the pane is resizable and the
+// title's width changes with the month's name.
+function monthWindowCapacity() {
+  const head = viewTitle.closest(".panel-head");
+  if (!head || !head.clientWidth) return 0;
+  const title = Math.max(viewTitle.offsetWidth, 168);
+  const room = head.clientWidth - title - 16;
+  const chrome =
+    calendarPrevButton.offsetWidth +
+    calendarNextButton.offsetWidth +
+    calendarTodayButton.offsetWidth +
+    9; // the nav's three gaps
+  const windowWidth = count => count * MONTH_CHIP_WIDTH + (count - 1) + 6;
+  return room >= chrome + windowWidth(MONTH_WINDOW_MAX) ? MONTH_WINDOW_MAX : 0;
+}
+
+function renderMonthWindow(year, month) {
+  const slots = monthWindowCapacity();
+  monthWindowSlots = slots;
+  monthWindow.hidden = slots === 0;
+  monthWindow.replaceChildren();
+  if (slots === 0) return;
+
   const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short" });
   const longMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+  const today = new Date();
+  const isThisYear = year === today.getFullYear();
+  // The open month sits in the middle, so its neighbours stay one click away.
+  const start = clamp(month - Math.floor(slots / 2), 0, 12 - slots);
 
-  for (let index = 0; index < 12; index += 1) {
+  for (let index = start; index < start + slots; index += 1) {
     const target = new Date(year, index, 1);
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "month-rail-btn";
+    button.className = "month-window-btn";
     button.dataset.month = String(index);
     button.textContent = shortMonth.format(target);
     button.setAttribute("aria-label", `Jump to ${longMonth.format(target)}`);
@@ -2408,6 +2463,9 @@ function createMonthRail(year, month) {
       button.classList.add("is-current");
       button.setAttribute("aria-current", "date");
     }
+    // A dot marks the real current month, so "now" is findable even while
+    // another month is open.
+    if (isThisYear && index === today.getMonth()) button.classList.add("is-today");
     button.addEventListener("click", () => {
       if (index === month) return;
       calendarCursor = new Date(year, index, 1);
@@ -2415,13 +2473,11 @@ function createMonthRail(year, month) {
       // arrow keys keep working from the calendar itself.
       focusedDate = toDateInputValue(calendarCursor);
       render();
-      const current = calendarView.querySelector(`.month-rail-btn[data-month="${index}"]`);
+      const current = monthWindow.querySelector(`.month-window-btn[data-month="${index}"]`);
       if (current) current.focus();
     });
-    rail.appendChild(button);
+    monthWindow.appendChild(button);
   }
-
-  return rail;
 }
 
 function renderMonthView(allTasks) {
@@ -2552,14 +2608,9 @@ function renderMonthView(allTasks) {
     monthEl.appendChild(row);
   }
 
-  // A month is one card of twelve: the rail beside it is the other eleven, so
-  // comparing months is a click rather than a run of arrow presses. It stays
-  // out of the grid's width when the pane is too narrow to give both room.
-  const wrap = document.createElement("div");
-  wrap.className = "calendar-month-wrap";
-  wrap.appendChild(monthEl);
-  wrap.appendChild(createMonthRail(year, month));
-  calendarView.appendChild(wrap);
+  // The months used to sit beside the grid as a rail; they now live in the
+  // head, so the calendar takes the whole pane width.
+  calendarView.appendChild(monthEl);
 }
 
 function renderWeekView(allTasks) {
@@ -2815,11 +2866,19 @@ function startTaskForDate(dateKey) {
   announce(`Adding ${kind === "event" ? "an event" : "a task"} on ${formatFullDate(parseLocalDate(date))}.`);
 }
 
+// Focus goes back on the same tick: render() has already rebuilt the grid, and
+// waiting for the next frame leaves a gap where the old cell is gone and the
+// new one has not been focused, so a keypress arriving then is dropped.
 function focusDay(dateKey) {
   if (!dateKey) return;
+  const cell = calendarView.querySelector(`.calendar-day[data-date="${dateKey}"]`);
+  if (cell) {
+    cell.focus();
+    return;
+  }
   requestAnimationFrame(() => {
-    const cell = calendarView.querySelector(`.calendar-day[data-date="${dateKey}"]`);
-    if (cell) cell.focus();
+    const later = calendarView.querySelector(`.calendar-day[data-date="${dateKey}"]`);
+    if (later) later.focus();
   });
 }
 
@@ -2879,10 +2938,37 @@ function handleCalendarKeydown(event) {
 
 function focusWeekDay(dateKey) {
   if (!dateKey) return;
+  const head = calendarView.querySelector(`.calendar-week-col[data-date="${dateKey}"] .calendar-week-head`);
+  if (head) {
+    head.focus();
+    return;
+  }
   requestAnimationFrame(() => {
-    const head = calendarView.querySelector(`.calendar-week-col[data-date="${dateKey}"] .calendar-week-head`);
-    if (head) head.focus();
+    const later = calendarView.querySelector(`.calendar-week-col[data-date="${dateKey}"] .calendar-week-head`);
+    if (later) later.focus();
   });
+}
+
+// Both calendars rebuild every cell on render, so the element holding focus is
+// replaced mid-interaction. Remember which anchor was focused and hand focus to
+// its replacement, otherwise any render outside a keypress (a sync, a timer)
+// still drops focus to <body>.
+function getCalendarFocusAnchor() {
+  const active = document.activeElement;
+  if (!active || active === document.body) return null;
+  const weekHead = active.closest && active.closest(".calendar-week-head");
+  if (weekHead) {
+    const column = weekHead.closest(".calendar-week-col");
+    return column && column.dataset.date ? { type: "week", date: column.dataset.date } : null;
+  }
+  const day = active.closest && active.closest(".calendar-day");
+  return day && day.dataset.date ? { type: "day", date: day.dataset.date } : null;
+}
+
+function restoreCalendarFocus(anchor) {
+  if (!anchor) return;
+  if (anchor.type === "week" && activeView === "week") focusWeekDay(anchor.date);
+  else if (anchor.type === "day" && activeView === "month") focusDay(anchor.date);
 }
 
 function createShowMoreNotesButton(remaining) {
@@ -5260,6 +5346,10 @@ function getViewTitle() {
 function getViewSubtitle(visibleTasks) {
   if (activeView === "week" || activeView === "month") {
     const tasks = visibleTasks || [];
+    // "0 open · 0 items" is arithmetic where a sentence belongs. Keep the line
+    // (so the grid does not jog when the first item lands) and say what it
+    // means instead.
+    if (tasks.length === 0) return "Nothing scheduled";
     const open = tasks.filter(item => item.type === "task" && !item.done).length;
     return `${open} open · ${tasks.length} ${tasks.length === 1 ? "item" : "items"}`;
   }
