@@ -236,16 +236,20 @@ test("focus starts from a task and never starts on its own", async ({ page }) =>
 
   await openTodayView(page);
   await expect(dock).toBeVisible();
-  await page.locator("#focus-end").click();
+  // Leaving a session is the offer's Done: finish the sprint, then decline the
+  // break. There is deliberately no separate End button in the dock.
+  await page.locator("#focus-finish").click();
+  await expect(page.locator("#focus-offer")).toBeVisible();
+  await page.locator("#focus-offer-done").click();
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
   await expect(pill).toBeHidden();
 });
 
-// The running timer is a bar, not a card. Where the panel has room for the
-// three transport buttons they share the line with the phase pill, so the
-// dock costs about two rows instead of pushing the agenda down a third of
-// the window.
-test("the running focus bar keeps its controls on one line", async ({ page }) => {
+// The running dock is a dial, not a stacked card: phase, transport, and gear
+// share the top line, and the sprint ring and its copy sit underneath. Where
+// the panel has room for the full toolbar the dock stays about three rows tall
+// instead of pushing the agenda down the window.
+test("the running focus dock keeps its controls on one line", async ({ page }) => {
   const today = todayValue();
   await page.evaluate(today => {
     localStorage.setItem("random_notes_v1", JSON.stringify([
@@ -263,27 +267,76 @@ test("the running focus bar keeps its controls on one line", async ({ page }) =>
   const panel = page.locator("#focus-dock .focus-panel");
   await expect(panel).toBeVisible();
   const box = await panel.boundingBox();
-  // Wide enough for a toolbar: two rows. Narrow (phone) keeps the transport
-  // row below the clock but still drops the old stacked card.
-  expect(box.height).toBeLessThanOrEqual(box.width >= 350 ? 112 : 135);
+  // The 96px dial sets the card's floor; a runaway layout would sail past it.
+  expect(box.height).toBeLessThanOrEqual(200);
 
   // Nothing is clipped or squeezed out of the card.
   expect(await panel.evaluate(el => el.scrollWidth > el.clientWidth + 1)).toBe(false);
 
-  const [phase, actions, gear, end] = await Promise.all([
+  const [phase, actions, gear, finish, dial, clock] = await Promise.all([
     page.locator("#focus-phase").boundingBox(),
     page.locator("#focus-actions").boundingBox(),
     page.locator("#focus-settings-btn").boundingBox(),
-    page.locator("#focus-end").boundingBox()
+    page.locator("#focus-finish").boundingBox(),
+    page.locator("#focus-dial").boundingBox(),
+    page.locator("#focus-time").boundingBox()
   ]);
   if (box.width >= 350) {
     // The pill and the buttons ride the same line.
     expect(Math.abs(phase.y + phase.height / 2 - (actions.y + actions.height / 2))).toBeLessThan(10);
     // The gear parks past the last button rather than between the two groups.
-    expect(gear.x).toBeGreaterThanOrEqual(end.x + end.width - 1);
+    expect(gear.x).toBeGreaterThanOrEqual(finish.x + finish.width - 1);
   }
   expect(gear.x + gear.width).toBeLessThanOrEqual(box.x + box.width + 1);
   expect(gear.y).toBeGreaterThanOrEqual(box.y - 1);
+
+  // The clock is the centre of the dial, not a separate column beside it.
+  expect(dial.width).toBe(dial.height);
+  expect(Math.abs((clock.x + clock.width / 2) - (dial.x + dial.width / 2))).toBeLessThan(2);
+  expect(Math.abs((clock.y + clock.height / 2) - (dial.y + dial.height / 2))).toBeLessThan(2);
+});
+
+test("the focus dial draws the sprint as a ring", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 12, 10, 0, 0) });
+  await page.evaluate(() => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([
+      { id: "ring-a", type: "task", title: "Draft Q4 report", body: "", dueDate: "2026-11-12", done: false, focusedMin: 0, createdAt: Date.now(), updatedAt: Date.now() }
+    ]));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await page.getByRole("button", { name: "Start focus on Draft Q4 report" }).click();
+
+  const dial = page.locator("#focus-dial");
+  const arc = page.locator("#focus-ring-arc");
+  await expect(dial).toBeVisible();
+  await expect(page.locator("#focus-time")).toHaveText("25:00");
+
+  const circumference = 2 * Math.PI * 44;
+  const readRing = () => arc.evaluate(el => ({
+    offset: parseFloat(el.style.strokeDashoffset),
+    dash: parseFloat(el.style.strokeDasharray)
+  }));
+  const readHand = () => page.locator("#focus-ring-hand")
+    .evaluate(el => Number(el.style.transform.replace(/[^\d.-]/g, "")));
+
+  // The full circle is the sprint; at the start none of it has been spent.
+  let ring = await readRing();
+  expect(ring.dash).toBeCloseTo(circumference, 1);
+  expect(ring.offset).toBeCloseTo(circumference, 1);
+  expect(await readHand()).toBeCloseTo(0, 1);
+
+  // Five minutes in, the arc and the hand have both moved a fifth of the way.
+  await page.clock.fastForward(5 * 60 * 1000);
+  await expect(page.locator("#focus-time")).toHaveText("20:00");
+  ring = await readRing();
+  expect(ring.offset).toBeCloseTo(circumference * 0.8, 1);
+  expect(await readHand()).toBeCloseTo(72, 0);
+
+  // The offer is a decision, so the dial leaves with the clock.
+  await page.locator("#focus-finish").click();
+  await expect(page.locator("#focus-offer")).toBeVisible();
+  await expect(dial).toBeHidden();
 });
 
 test("switching focus saves the current task first", async ({ page }) => {
@@ -330,7 +383,10 @@ test("focus sprint logs minutes and asks what to do next", async ({ page }) => {
 
   await page.clock.fastForward(25 * 60 * 1000 + 1000);
   await expect(page.locator("#focus-offer")).toBeVisible();
-  await expect(page.locator("#focus-offer-copy")).toHaveText("25 min logged · take a break?");
+  // The offer names the finished sprint in the phase slot and the task below
+  // it; the next step lives on the buttons, not in a second sentence.
+  await expect(page.locator("#focus-phase")).toHaveText("Sprint done");
+  await expect(page.locator("#focus-task")).toContainText("Draft Q4 report");
   await expect(page.locator("#focus-goal")).toHaveText("25 / 60 min today");
   await expect(page.locator("#focus-pill-label")).toHaveText("Sprint done");
   await expect(page.locator("#focus-pill-time")).toBeHidden();
@@ -346,7 +402,7 @@ test("focus sprint logs minutes and asks what to do next", async ({ page }) => {
   expect(stored.focus.dayMin).toBe(25);
   expect(stored.items.find(item => item.id === "focus-a").focusedMin).toBe(25);
 
-  await page.getByRole("button", { name: "Done for now" }).click();
+  await page.locator("#focus-offer-done").click();
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
   await expect(page.locator("#focus-pill")).toBeHidden();
 
@@ -373,7 +429,7 @@ test("focus break is optional and returns to the same task", async ({ page }) =>
   await expect(page.locator("#focus-pill-label")).toHaveText("Break");
 
   await page.clock.fastForward(5 * 60 * 1000 + 1000);
-  await expect(page.locator("#focus-offer-copy")).toHaveText("Break over. Back to work?");
+  await expect(page.locator("#focus-phase")).toHaveText("Break over");
   await expect(page.locator("#focus-offer-break")).toHaveText("Back to work");
   await expect(page.locator("#focus-offer-keep")).toBeHidden();
   await expect(page.locator("#focus-pill-label")).toHaveText("Break over");
@@ -443,16 +499,20 @@ test("focus timer chimes when a sprint or a break ends and can be muted", async 
   // keeps the graph "producing audio" for as long as the sprint runs.
   expect(await chimes()).toContain(60);
 
-  // A finished sprint rises through a C major arpeggio.
+  // A finished sprint rises through a C major arpeggio. Each note carries an
+  // octave partial so it survives a small speaker without becoming a beep.
   await page.clock.fastForward(25 * 60 * 1000 + 1000);
   await expect(page.locator("#focus-offer")).toBeVisible();
-  expect(await chimes()).toEqual([523.25, 659.25, 783.99, 1046.5]);
+  expect(await chimes()).toEqual([523.25, 1046.5, 659.25, 1318.5, 783.99, 1567.98, 1046.5, 2093]);
 
   // A finished break is a shorter two-note knock, so the ear can tell them apart.
   await page.getByRole("button", { name: "5 min break" }).click();
   await page.clock.fastForward(5 * 60 * 1000 + 1000);
   await expect(page.locator("#focus-pill-label")).toHaveText("Break over");
-  expect(await chimes()).toEqual([523.25, 659.25, 783.99, 1046.5, 880, 659.25]);
+  expect(await chimes()).toEqual([
+    523.25, 1046.5, 659.25, 1318.5, 783.99, 1567.98, 1046.5, 2093,
+    880, 1760, 659.25, 1318.5
+  ]);
 
   // Muting is remembered and silences the next finished sprint.
   await page.getByRole("button", { name: "Back to work" }).click();
@@ -466,20 +526,24 @@ test("focus timer chimes when a sprint or a break ends and can be muted", async 
   await page.keyboard.press("Escape");
   await page.clock.fastForward(25 * 60 * 1000 + 1000);
   await expect(page.locator("#focus-offer")).toBeVisible();
-  expect(await chimes()).toHaveLength(6);
+  expect(await chimes()).toHaveLength(12);
 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("random_notes_focus_v1")));
   expect(stored.settings.sound).toBe(false);
 
-  // Turning it back on is itself a gesture, so it previews the chime.
+  // The offer has no gear: a decision is not a settings moment. Continue the
+  // task, then turn sound back on from the running dock. That gesture previews
+  // the chime and arms the end-of-sprint one for the new block.
+  await page.getByRole("button", { name: "Keep going" }).click();
+  await expect(page.locator("#focus-phase")).toHaveText("Focus");
   await page.locator("#focus-settings-btn").click();
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
-  expect(await chimes()).toHaveLength(8);
+  expect((await chimes()).slice(-8)).toEqual([523.25, 1046.5, 659.25, 1318.5, 783.99, 1567.98, 1046.5, 2093]);
 
   // Checking a task off gets its own short tick, so a win is audible too.
   await page.evaluate(() => toggleDone("focus-a", true));
-  expect((await chimes()).slice(-2)).toEqual([880, 1174.66]);
+  expect((await chimes()).slice(-4)).toEqual([880, 1760, 1174.66, 2349.32]);
 });
 
 test("focus session resumes after reload from its absolute end time", async ({ page }) => {
@@ -512,7 +576,7 @@ test("focus session resumes after reload from its absolute end time", async ({ p
   await page.reload({ waitUntil: "domcontentloaded" });
   await openPlannerSurface(page);
   await expect(page.locator("#focus-offer")).toBeVisible();
-  await expect(page.locator("#focus-offer-copy")).toHaveText("25 min logged · take a break?");
+  await expect(page.locator("#focus-phase")).toHaveText("Sprint done");
   await expect(page.locator("#focus-goal")).toHaveText("25 / 60 min today");
   await expect(page.locator("#focus-pill-label")).toHaveText("Sprint done");
 });

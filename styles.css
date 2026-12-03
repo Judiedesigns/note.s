@@ -2765,6 +2765,70 @@ body {
   min-width: 0;
 }
 
+/* One dial holds the sprint: the track is the whole sprint, the accent arc is
+   the part spent, and the hand travels clockwise from 12. The clock sits in
+   the middle so the digits and the progress are never two separate reads. */
+.focus-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 96px;
+  height: 96px;
+}
+
+.focus-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.focus-ring-track {
+  fill: none;
+  stroke: rgba(71, 64, 85, 0.14);
+  stroke-width: 5;
+}
+
+.focus-ring-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 900ms linear;
+}
+
+.focus-ring-hand {
+  transform-origin: 50px 50px;
+  transition: transform 900ms linear;
+}
+
+.focus-ring-hand circle {
+  fill: var(--accent);
+  stroke: #fff;
+  stroke-width: 1;
+}
+
+/* A break keeps the card's green language instead of dropping a violet dial
+   into it. */
+.focus-panel.is-break .focus-ring-arc { stroke: #4f8f6a; }
+.focus-panel.is-break .focus-ring-hand circle { fill: #4f8f6a; }
+
+.focus-dial .focus-clock { min-width: 0; font-size: 21px; }
+
+/* The dial follows the dock, not the viewport: a docked window at 1024 is as
+   narrow as a phone, and the copy beside it needs the room. */
+@container (max-width: 380px) {
+  .focus-dial { width: 84px; height: 84px; }
+  .focus-dial .focus-clock { font-size: 19px; }
+}
+
+@container (max-width: 330px) {
+  .focus-dial { width: 72px; height: 72px; }
+  .focus-dial .focus-clock { font-size: 17px; }
+}
+
 .focus-clock {
   min-width: 3.5rem;
   color: var(--ink);
@@ -2896,6 +2960,7 @@ body {
 }
 
 .focus-panel.is-idle .focus-clock { display: none; }
+.focus-panel.is-idle .focus-dial { display: none; }
 
 .focus-panel.is-idle .focus-copy {
   grid-template-columns: minmax(48px, 1fr) auto;
@@ -2911,6 +2976,11 @@ body {
 
 .focus-panel.is-idle .focus-bar { grid-column: 1; align-self: center; }
 .focus-panel.is-idle .focus-meta { grid-column: 2; }
+
+/* While a sprint is live the dial already shows progress; a second 3px bar
+   under the task would be a duplicate meter. The ready row keeps the bar
+   because it has no dial. */
+.focus-panel:not(.is-idle) .focus-bar { display: none; }
 
 /* Before any minutes are logged the track carries no information, so the
    ready row is a task line plus a quiet goal line beside the start button. */
@@ -2935,6 +3005,7 @@ body {
 /* The offer is a decision, not a timer: the clock goes, the pill stops being a
    badge, and the gear waits until there is nothing left to decide. */
 .focus-panel.is-offer .focus-clock { display: none; }
+.focus-panel.is-offer .focus-dial { display: none; }
 
 .focus-panel.is-offer .focus-next { display: none; }
 
@@ -2983,9 +3054,10 @@ body {
 .focus-panel:not(.is-idle) .focus-task { padding-right: var(--focus-gear-space); }
 .focus-panel:not(.is-idle) .focus-settings { top: calc(var(--focus-gear-space) + 6px); }
 
-/* Running, paused, and break are a bar, not a card: the transport controls
-   ride on the state line, so the clock and the task only ever need two rows.
-   The offer keeps the stacked layout because it is a decision, not a timer. */
+/* Running, paused, and break are a live dock row, not a card: the transport
+   controls ride on the state line, so the dial and the task only ever need two
+   rows. The offer keeps the stacked layout because it is a decision, not a
+   timer. */
 @container (min-width: 350px) {
   .focus-panel:not(.is-idle):not(.is-offer) {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -3027,15 +3099,6 @@ body {
 @media (hover: none) and (pointer: coarse) {
   /* Touch buttons are 44px, so the parked gear needs the wider gutter. */
   .focus-panel:not(.is-idle) { --focus-gear-space: calc(var(--icon-hit-touch) + 6px); }
-
-  /* Stacked only: there the corner gear is tall enough to reach the progress
-     bar, so the bar stops where the gear does. The toolbar layout has its
-     body on a row of its own. */
-  .focus-panel:not(.is-idle):not(.is-offer) .focus-bar { margin-right: var(--focus-gear-space); }
-}
-
-@container (min-width: 350px) {
-  .focus-panel:not(.is-idle):not(.is-offer) .focus-bar { margin-right: 0; }
 }
 
 /* The offer is part of the session card, not a card inside a card: a hairline
@@ -4398,7 +4461,6 @@ body {
   .menu-meta { gap: 0; overflow: visible; }
   .menu-bar .surface-switch { justify-self: center; }
 
-  .focus-clock { min-width: 3.2rem; font-size: 27px; }
   .focus-meta { flex-wrap: wrap; }
 
   /* Let the tools sit beside the view tabs instead of taking a row of their
@@ -5406,4 +5468,6 @@ body {
   .focus-desk { animation: none; }
   .focus-flash { animation: none; }
   .focus-fill { transition: none; }
+  .focus-ring-arc,
+  .focus-ring-hand { transition: none; }
 }

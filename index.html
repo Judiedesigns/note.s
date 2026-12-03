@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261130a">
+<link rel="stylesheet" href="styles.css?v=ui-20261201a">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -179,7 +179,14 @@
                   <button class="focus-settings-btn" id="focus-settings-btn" type="button" aria-label="Focus settings" aria-expanded="false" aria-controls="focus-settings" title="Focus settings"><span class="settings-icon" aria-hidden="true"></span></button>
                 </div>
                 <div class="focus-body">
-                  <div class="focus-clock is-idle" id="focus-time">25:00</div>
+                  <div class="focus-dial" id="focus-dial">
+                    <svg class="focus-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+                      <circle class="focus-ring-track" cx="50" cy="50" r="44"></circle>
+                      <circle class="focus-ring-arc" id="focus-ring-arc" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"></circle>
+                      <g class="focus-ring-hand" id="focus-ring-hand"><circle cx="50" cy="6" r="2.8"></circle></g>
+                    </svg>
+                    <div class="focus-clock is-idle" id="focus-time">25:00</div>
+                  </div>
                   <div class="focus-copy">
                     <p class="focus-task" id="focus-task">Add a task below to start.</p>
                     <div class="focus-bar" aria-hidden="true"><span class="focus-fill" id="focus-fill"></span></div>
@@ -659,6 +666,8 @@ const focusPanel = focusDock.querySelector(".focus-panel");
 const focusPhase = document.getElementById("focus-phase");
 const focusNext = document.getElementById("focus-next");
 const focusTime = document.getElementById("focus-time");
+const focusRingArc = document.getElementById("focus-ring-arc");
+const focusRingHand = document.getElementById("focus-ring-hand");
 const focusTask = document.getElementById("focus-task");
 const focusFill = document.getElementById("focus-fill");
 const focusMins = document.getElementById("focus-mins");
@@ -4327,6 +4336,19 @@ function renderFocusClock() {
     ? (session.offer === "break" ? "Ready" : "Done")
     : formatFocusTimer(remaining);
   focusTime.classList.toggle("is-idle", phase === "idle" || isOffer);
+
+  // The dial is the sprint: the hand sits at 12 when the sprint starts and the
+  // arc it leaves behind is the part already spent, so an empty ring reads as
+  // "all of your time is still there". Ticks land once a second, so the
+  // transition is long enough to glide between them instead of jumping.
+  const sprintTotal = phase === "idle" || isOffer ? 0 : session.totalMs;
+  const burned = sprintTotal > 0
+    ? Math.min(1, Math.max(0, 1 - remaining / sprintTotal))
+    : 0;
+  const circumference = 2 * Math.PI * 44;
+  focusRingArc.style.strokeDasharray = `${circumference} ${circumference}`;
+  focusRingArc.style.strokeDashoffset = String(circumference * (1 - burned));
+  focusRingHand.style.transform = `rotate(${burned * 360}deg)`;
 
   // Minutes are only committed when a sprint ends, switches, or is stopped, so
   // add the live sprint time to keep the panel honest while it runs.
