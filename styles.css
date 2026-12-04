@@ -2757,6 +2757,50 @@ body {
 
 .focus-settings-btn:hover { background: #fff; color: var(--accent-press); }
 
+/* Full-window focus mode is entered from either the dial or this corner
+   control, so a running sprint never hides the way into the room. It sits in
+   the head's flow; only the settings gear is parked absolutely. */
+.focus-expand-btn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: var(--icon-hit);
+  height: var(--icon-hit);
+  padding: 0;
+  border: 1px solid rgba(71, 64, 85, 0.18);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ns-secondary);
+  cursor: pointer;
+}
+
+.focus-expand-btn:hover { background: #fff; color: var(--accent-press); }
+
+.focus-expand-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.focus-expand-icon {
+  display: block;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  background-color: currentColor;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H4v5M15 20h5v-5M4 4l6.5 6.5M20 20l-6.5-6.5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000000' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4H4v5M15 20h5v-5M4 4l6.5 6.5M20 20l-6.5-6.5'/%3E%3C/svg%3E");
+}
+
+/* The ready row already offers "Start", and the offer is a decision; neither
+   needs a way into the room. */
+.focus-panel.is-idle .focus-expand-btn,
+.focus-panel.is-offer .focus-expand-btn { display: none; }
+
 .focus-body {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -2767,7 +2811,8 @@ body {
 
 /* One dial holds the sprint: the track is the whole sprint, the accent arc is
    the part spent, and the hand travels clockwise from 12. The clock sits in
-   the middle so the digits and the progress are never two separate reads. */
+   the middle so the digits and the progress are never two separate reads.
+   It is also the way into full-window focus mode. */
 .focus-dial {
   position: relative;
   display: grid;
@@ -2775,6 +2820,22 @@ body {
   flex: none;
   width: 96px;
   height: 96px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.focus-dial:hover .focus-ring-track { stroke: rgba(109, 107, 198, 0.34); }
+
+.focus-dial:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .focus-ring {
@@ -3050,7 +3111,7 @@ body {
   right: 9px;
 }
 
-.focus-panel:not(.is-idle) .focus-head { padding-right: var(--focus-gear-space); }
+.focus-panel:not(.is-idle) .focus-head { padding-right: calc(var(--icon-hit) + 12px); }
 .focus-panel:not(.is-idle) .focus-task { padding-right: var(--focus-gear-space); }
 .focus-panel:not(.is-idle) .focus-settings { top: calc(var(--focus-gear-space) + 6px); }
 
@@ -3097,8 +3158,12 @@ body {
 }
 
 @media (hover: none) and (pointer: coarse) {
-  /* Touch buttons are 44px, so the parked gear needs the wider gutter. */
+  /* The parked gear is a 44px touch target, so the stacked head reserves its
+     full width; that keeps the expand control clear of it. The expand itself
+     keeps the 28px box (the 24px minimum target still holds) and stays
+     optically aligned with the state pill. */
   .focus-panel:not(.is-idle) { --focus-gear-space: calc(var(--icon-hit-touch) + 6px); }
+  .focus-panel:not(.is-idle) .focus-head { padding-right: calc(var(--icon-hit-touch) + 12px); }
 }
 
 /* The offer is part of the session card, not a card inside a card: a hairline
@@ -3459,6 +3524,334 @@ body {
 .focus-row.is-live .focus-row-state { color: var(--accent-press); font-weight: 500; }
 .focus-row.is-break .focus-row-state { color: var(--success); }
 .focus-row[aria-expanded="true"] { background: var(--ns-selected); }
+
+/* Full-window focus mode: the dial becomes the room. It floats above the
+   desktop while the same sprint keeps running underneath, so the close button
+   is a view change, never a stop. The dark glass is the focus state's own
+   surface; the planner stays light behind it. */
+.focus-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.focus-mode[hidden] { display: none; }
+
+.focus-mode-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 19, 32, 0.58);
+  -webkit-backdrop-filter: blur(4px) saturate(0.9);
+  backdrop-filter: blur(4px) saturate(0.9);
+  animation: focus-mode-fade 180ms ease-out;
+}
+
+.focus-mode-window {
+  position: relative;
+  width: min(560px, 100%);
+  overflow: hidden;
+  border-radius: 16px;
+  background:
+    radial-gradient(560px 420px at 50% 18%, rgba(109, 107, 198, 0.3), transparent 70%),
+    linear-gradient(168deg, #2b2433, #1e1a26 62%, #241f2d);
+  box-shadow:
+    0 30px 70px rgba(24, 18, 34, 0.5),
+    0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.9);
+  animation: focus-mode-rise 220ms var(--ease-out);
+}
+
+@keyframes focus-mode-fade {
+  from { opacity: 0; }
+}
+
+@keyframes focus-mode-rise {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+}
+
+.focus-mode-titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  padding: 0 12px;
+}
+
+.focus-mode-lights {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  display: flex;
+  gap: 6px;
+  transform: translateY(-50%);
+  opacity: 0.6;
+}
+
+.focus-mode-lights i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d98a86;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.22);
+}
+
+.focus-mode-lights i:nth-child(2) { background: #dcc07e; }
+.focus-mode-lights i:nth-child(3) { background: #96b98f; }
+
+.focus-mode-title {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.focus-mode-close {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font: inherit;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.focus-mode-close:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+.focus-mode-close:focus-visible,
+.focus-mode-btn:focus-visible {
+  outline: 2px solid rgba(200, 196, 255, 0.9);
+  outline-offset: 2px;
+}
+
+.focus-mode-stage {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 6px 28px 26px;
+}
+
+.focus-mode-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(200px, 42vmin, 300px);
+  aspect-ratio: 1;
+}
+
+.focus-mode-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.focus-mode-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 2.6;
+}
+
+.focus-mode-arc {
+  fill: none;
+  stroke: #a9a4f2;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px rgba(150, 143, 240, 0.55));
+  transition: stroke-dashoffset 900ms linear;
+}
+
+.focus-mode-hand {
+  transform-origin: 50px 50px;
+  transition: transform 900ms linear;
+}
+
+.focus-mode-hand circle {
+  fill: #fff;
+  filter: drop-shadow(0 0 8px rgba(190, 184, 255, 0.9));
+}
+
+/* A break keeps the green language of the dock card, brightened for the dark
+   surface it now sits on. */
+.focus-mode.is-break .focus-mode-arc {
+  stroke: #86c3a1;
+  filter: drop-shadow(0 0 6px rgba(120, 190, 150, 0.5));
+}
+
+.focus-mode.is-break .focus-mode-hand circle {
+  fill: #86c3a1;
+  filter: drop-shadow(0 0 8px rgba(120, 190, 150, 0.75));
+}
+
+.focus-mode.is-break .focus-mode-pill {
+  background: rgba(67, 140, 108, 0.28);
+  color: #b7e3c9;
+}
+
+.focus-mode-center {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.focus-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.11);
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.focus-mode-pill::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.focus-mode-clock {
+  color: #fff;
+  font-size: clamp(40px, 8vmin, 62px);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-shadow: 0 2px 18px rgba(120, 112, 210, 0.35);
+}
+
+.focus-mode-task {
+  max-width: 100%;
+  min-height: 1.4em;
+  margin: 0;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.focus-mode-task strong { color: #fff; font-weight: 600; }
+
+.focus-mode-meta {
+  margin: -6px 0 0;
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.focus-mode-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.focus-mode-goal {
+  color: rgba(255, 255, 255, 0.56);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.focus-mode-controls { display: flex; gap: 8px; }
+
+.focus-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.86);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.focus-mode-btn:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.focus-mode-btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(20, 16, 40, 0.4);
+}
+
+.focus-mode-btn.primary:hover { background: var(--accent-hover); }
+
+.focus-mode-btn[hidden] { display: none; }
+
+.focus-mode-offer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 2px;
+}
+
+.focus-mode-offer[hidden] { display: none; }
+
+@media (max-width: 560px) {
+  .focus-mode { padding: 12px; }
+  .focus-mode-stage { gap: 12px; padding: 4px 18px 20px; }
+  .focus-mode-foot { flex-direction: column-reverse; gap: 12px; padding-top: 12px; }
+  .focus-mode-controls { width: 100%; }
+  .focus-mode-controls .focus-mode-btn { flex: 1; }
+  .focus-mode-offer .focus-mode-btn { flex: 1 1 40%; }
+}
+
+/* Landscape phones and very short windows: the dial, task, and controls still
+   have to fit above the taskbar without a scrollbar. */
+@media (max-height: 560px) {
+  .focus-mode { padding: 12px; }
+  .focus-mode-stage { gap: 8px; padding-bottom: 16px; }
+  .focus-mode-dial { width: clamp(140px, 32vmin, 240px); }
+  .focus-mode-clock { font-size: clamp(32px, 7vmin, 48px); }
+  .focus-mode-foot { padding-top: 10px; }
+  .focus-mode-meta { display: none; }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .focus-mode-close { width: 40px; height: 40px; }
+  .focus-mode-btn { min-height: 44px; }
+}
 
 /* Lists */
 .todo-board .items-list {
@@ -5470,4 +5863,8 @@ body {
   .focus-fill { transition: none; }
   .focus-ring-arc,
   .focus-ring-hand { transition: none; }
+  .focus-mode-arc,
+  .focus-mode-hand { transition: none; }
+  .focus-mode-window,
+  .focus-mode-backdrop { animation: none; }
 }

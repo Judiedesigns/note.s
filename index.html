@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261201a">
+<link rel="stylesheet" href="styles.css?v=ui-20261204a">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -176,17 +176,18 @@
                 <div class="focus-head">
                   <span class="focus-phase ready" id="focus-phase">Ready</span>
                   <span class="focus-next" id="focus-next">25 min sprint</span>
+                  <button class="focus-expand-btn" id="focus-expand" type="button" aria-label="Enter focus mode" title="Focus mode"><span class="focus-expand-icon" aria-hidden="true"></span></button>
                   <button class="focus-settings-btn" id="focus-settings-btn" type="button" aria-label="Focus settings" aria-expanded="false" aria-controls="focus-settings" title="Focus settings"><span class="settings-icon" aria-hidden="true"></span></button>
                 </div>
                 <div class="focus-body">
-                  <div class="focus-dial" id="focus-dial">
+                  <button class="focus-dial" id="focus-dial" type="button" aria-label="Open focus mode" title="Focus mode">
                     <svg class="focus-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
                       <circle class="focus-ring-track" cx="50" cy="50" r="44"></circle>
                       <circle class="focus-ring-arc" id="focus-ring-arc" cx="50" cy="50" r="44" transform="rotate(-90 50 50)"></circle>
                       <g class="focus-ring-hand" id="focus-ring-hand"><circle cx="50" cy="6" r="2.8"></circle></g>
                     </svg>
                     <div class="focus-clock is-idle" id="focus-time">25:00</div>
-                  </div>
+                  </button>
                   <div class="focus-copy">
                     <p class="focus-task" id="focus-task">Add a task below to start.</p>
                     <div class="focus-bar" aria-hidden="true"><span class="focus-fill" id="focus-fill"></span></div>
@@ -450,6 +451,48 @@
   <a href="https://vibe-coding.vercel.app/" target="_blank" rel="noopener noreferrer">Made by Mars</a>
 </footer>
 
+<!-- Full-window focus mode (option 3). It is a view of the running session,
+     not a second timer: the same countdown keeps ticking in the dock behind
+     it, and leaving with × or Escape never stops the sprint. -->
+<div class="focus-mode" id="focus-mode" hidden>
+  <div class="focus-mode-backdrop" data-focus-mode-dismiss></div>
+  <section class="focus-mode-window" role="dialog" aria-modal="true" aria-labelledby="focus-mode-title">
+    <div class="focus-mode-titlebar">
+      <span class="focus-mode-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="focus-mode-title" id="focus-mode-title">Focus</span>
+      <button class="focus-mode-close" id="focus-mode-close" type="button" aria-label="Leave focus mode">×</button>
+    </div>
+    <div class="focus-mode-stage">
+      <div class="focus-mode-dial">
+        <svg class="focus-mode-ring" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+          <circle class="focus-mode-track" cx="50" cy="50" r="46"></circle>
+          <circle class="focus-mode-arc" id="focus-mode-arc" cx="50" cy="50" r="46" transform="rotate(-90 50 50)"></circle>
+          <g class="focus-mode-hand" id="focus-mode-hand"><circle cx="50" cy="4" r="3.2"></circle></g>
+        </svg>
+        <div class="focus-mode-center">
+          <span class="focus-mode-pill" id="focus-mode-phase">Focus</span>
+          <span class="focus-mode-clock" id="focus-mode-clock">25:00</span>
+        </div>
+      </div>
+      <p class="focus-mode-task" id="focus-mode-task">Draft the week plan</p>
+      <p class="focus-mode-meta" id="focus-mode-meta">Ends at 2:05 PM</p>
+      <div class="focus-mode-foot">
+        <span class="focus-mode-goal" id="focus-mode-goal">0 / 60 min today</span>
+        <div class="focus-mode-controls" id="focus-mode-controls">
+          <button class="focus-mode-btn" id="focus-mode-pause" type="button">Pause</button>
+          <button class="focus-mode-btn primary" id="focus-mode-finish" type="button">Finish sprint</button>
+          <button class="focus-mode-btn primary" id="focus-mode-skip" type="button" hidden>Skip break</button>
+        </div>
+      </div>
+      <div class="focus-mode-offer" id="focus-mode-offer" hidden>
+        <button class="focus-mode-btn primary" id="focus-mode-break" type="button">5 min break</button>
+        <button class="focus-mode-btn" id="focus-mode-keep" type="button">Keep going</button>
+        <button class="focus-mode-btn" id="focus-mode-done" type="button">Done</button>
+      </div>
+    </div>
+  </section>
+</div>
+
 <div class="note-popup-backdrop" id="note-popup" hidden>
   <section class="note-popup-window" role="dialog" aria-modal="true" aria-labelledby="note-popup-title">
     <div class="window-titlebar note-popup-titlebar">
@@ -556,6 +599,8 @@ let focusDeskOpen = false;
 let focusDeskTaskId = null;
 let focusDeskMin = 25;
 let focusLastTickSecond = null;
+let focusModeOpen = false;
+let focusModeReturn = null;
 let focusAudio = null;
 let scheduledChime = null; // { kind, endsAt, nodes } for the running timer
 let focusAudioKeepAlive = null; // { oscillator, gain } so Safari keeps the graph live
@@ -663,6 +708,7 @@ const sideOpenButtons = Array.from(document.querySelectorAll("[data-side-open]")
 const menuClock = document.getElementById("menu-clock");
 const focusDock = document.getElementById("focus-dock");
 const focusPanel = focusDock.querySelector(".focus-panel");
+const focusDial = document.getElementById("focus-dial");
 const focusPhase = document.getElementById("focus-phase");
 const focusNext = document.getElementById("focus-next");
 const focusTime = document.getElementById("focus-time");
@@ -682,6 +728,7 @@ const focusOfferKeepButton = document.getElementById("focus-offer-keep");
 const focusOfferDoneButton = document.getElementById("focus-offer-done");
 const focusSettingsNote = document.getElementById("focus-settings-note");
 const focusSettingsButton = document.getElementById("focus-settings-btn");
+const focusExpandButton = document.getElementById("focus-expand");
 const focusSettings = document.getElementById("focus-settings");
 const focusDesk = document.getElementById("focus-desk");
 const focusDeskCloseButton = document.getElementById("focus-desk-close");
@@ -697,6 +744,23 @@ const focusSoundToggle = document.getElementById("focus-sound-toggle");
 const focusPill = document.getElementById("focus-pill");
 const focusPillTime = document.getElementById("focus-pill-time");
 const focusPillLabel = document.getElementById("focus-pill-label");
+const focusMode = document.getElementById("focus-mode");
+const focusModeClose = document.getElementById("focus-mode-close");
+const focusModePhase = document.getElementById("focus-mode-phase");
+const focusModeClock = document.getElementById("focus-mode-clock");
+const focusModeArc = document.getElementById("focus-mode-arc");
+const focusModeHand = document.getElementById("focus-mode-hand");
+const focusModeTask = document.getElementById("focus-mode-task");
+const focusModeMeta = document.getElementById("focus-mode-meta");
+const focusModeGoal = document.getElementById("focus-mode-goal");
+const focusModeControls = document.getElementById("focus-mode-controls");
+const focusModePause = document.getElementById("focus-mode-pause");
+const focusModeFinish = document.getElementById("focus-mode-finish");
+const focusModeSkip = document.getElementById("focus-mode-skip");
+const focusModeOffer = document.getElementById("focus-mode-offer");
+const focusModeBreak = document.getElementById("focus-mode-break");
+const focusModeKeep = document.getElementById("focus-mode-keep");
+const focusModeDone = document.getElementById("focus-mode-done");
 const noteFilterOptions = document.getElementById("note-filter-options");
 const noteFilterButtons = Array.from(document.querySelectorAll(".note-filter"));
 const surfaceTabs = Array.from(document.querySelectorAll(".surface-tab"));
@@ -1131,10 +1195,10 @@ document.addEventListener("keydown", event => {
     }
   }
 
-  // Never let page shortcuts move focus out of an open note dialog or the day
-  // card. The card is not modal, but a stray "n" should not yank focus off the
-  // day someone is reading.
-  if (!notePopup.hidden || !dayPopup.hidden) return;
+  // Never let page shortcuts move focus out of an open note dialog, the day
+  // card, or the full-window focus room. The card is not modal, but a stray
+  // "n" should not yank focus off the day someone is reading.
+  if (!notePopup.hidden || !dayPopup.hidden || focusModeOpen) return;
 
   // Global keyboard shortcuts — only when not focused in an input
   const tag = document.activeElement && document.activeElement.tagName;
@@ -4262,6 +4326,7 @@ function renderFocusUi() {
   if (!calendarMode) {
     renderFocusPanel();
     renderFocusSettings();
+    renderFocusMode();
   }
   if (focusDeskOpen) renderFocusDesk();
   renderFocusClock();
@@ -4382,6 +4447,133 @@ function renderFocusClock() {
 
   renderFocusRow();
   renderFocusPill();
+  renderFocusModeClock();
+}
+
+/* Full-window focus mode. It is a view of the running session, never a second
+   timer: opening it changes nothing about the countdown, and leaving with the
+   × or Escape never stops it. The big dial is redrawn from the same tick. */
+function focusModePhaseCopy(session) {
+  if (session.phase === "focus") return "Focus";
+  if (session.phase === "break") return "Break";
+  return session.offer === "break" ? "Break over" : "Sprint done";
+}
+
+function setFocusModeOpen(open, returnFocus = true, opener = null) {
+  const next = Boolean(open);
+  if (next === focusModeOpen) return;
+  // Only a live session has something to fill the room with; an idle dark
+  // window would be a dead end.
+  if (next && focusState.session.phase === "idle") return;
+
+  focusModeOpen = next;
+  focusMode.hidden = !next;
+
+  if (next) {
+    // Nothing from the dock should stay open behind the room.
+    if (focusSettingsOpen) setFocusSettingsOpen(false);
+    if (focusDeskOpen) closeFocusDesk(false);
+    // Come back to whichever control opened the room (dial or corner icon).
+    // Touch browsers do not focus a button on tap, so the caller passes it.
+    const source = opener || document.activeElement;
+    focusModeReturn = source && source.closest && source.closest("#focus-dock") ? source : null;
+    renderFocusMode();
+    setBackgroundInert(true);
+    requestAnimationFrame(() => focusModeClose.focus({ preventScroll: true }));
+    return;
+  }
+
+  setBackgroundInert(false);
+  if (!returnFocus) return;
+  // The opener can be hidden by the time the room closes (an offer hides the
+  // corner icon, an idle session hides the dial): fall back to the sidebar
+  // row, then the mobile dock's start button.
+  const target = (focusModeReturn && focusModeReturn.getClientRects().length ? focusModeReturn : null)
+    || [focusDial, focusRow, focusStartButton].find(element => element && element.getClientRects().length);
+  if (target) target.focus({ preventScroll: true });
+}
+
+function renderFocusMode() {
+  if (!focusModeOpen) return;
+  const session = focusState.session;
+  const phase = session.phase;
+  if (phase === "idle") {
+    // The session ended while the room was open; there is nothing left to show.
+    setFocusModeOpen(false);
+    return;
+  }
+
+  const isOffer = phase === "offer";
+  const isBreak = phase === "break";
+  const offerBreak = isOffer && session.offer === "break";
+  const task = activeFocusTask();
+
+  focusMode.classList.toggle("is-break", isBreak || offerBreak);
+  focusMode.classList.toggle("is-offer", isOffer);
+  focusModePhase.textContent = focusModePhaseCopy(session);
+
+  focusModeTask.innerHTML = phase === "focus" && task
+    ? `<strong>${escapeHtml(task.title)}</strong>`
+    : isBreak
+      ? `Step away.${task ? ` <strong>${escapeHtml(task.title)}</strong> is waiting.` : ""}`
+      : isOffer
+        ? offerBreak
+          ? task ? `<strong>${escapeHtml(task.title)}</strong> is still open.` : "Ready when you are."
+          : task ? `<strong>${escapeHtml(task.title)}</strong>` : "Sprint finished."
+        : "";
+
+  focusModePause.hidden = isOffer;
+  focusModePause.textContent = session.running ? "Pause" : "Resume";
+  focusModeFinish.hidden = phase !== "focus";
+  focusModeSkip.hidden = phase !== "break";
+  focusModeControls.hidden = isOffer;
+
+  focusModeOffer.hidden = !isOffer;
+  if (isOffer) {
+    focusModeBreak.textContent = offerBreak ? "Back to work" : `${sessionBreakMin()} min break`;
+    focusModeKeep.hidden = offerBreak;
+  }
+
+  renderFocusModeClock();
+}
+
+function renderFocusModeClock() {
+  if (!focusModeOpen) return;
+  const session = focusState.session;
+  const phase = session.phase;
+  const isOffer = phase === "offer";
+  const remaining = phase === "idle" || isOffer ? 0 : focusRemainingMs();
+
+  focusModeClock.textContent = isOffer
+    ? (session.offer === "break" ? "Ready" : "Done")
+    : formatFocusTimer(remaining);
+
+  // Same geometry as the dock dial, drawn larger: the hand starts at 12 and
+  // the arc behind it is the part already spent. The offer keeps a full ring,
+  // because the sprint is complete rather than reset.
+  const sprintTotal = phase === "idle" || isOffer ? 0 : session.totalMs;
+  const burned = isOffer
+    ? 1
+    : sprintTotal > 0
+      ? Math.min(1, Math.max(0, 1 - remaining / sprintTotal))
+      : 0;
+  const circumference = 2 * Math.PI * 46;
+  focusModeArc.style.strokeDasharray = `${circumference} ${circumference}`;
+  focusModeArc.style.strokeDashoffset = String(circumference * (1 - burned));
+  focusModeHand.style.transform = `rotate(${burned * 360}deg)`;
+
+  focusModeMeta.textContent = phase === "focus"
+    ? (session.running ? `Ends at ${formatFocusClock(session.endsAt)}` : "Paused")
+    : phase === "break"
+      ? (session.running ? `Back at ${formatFocusClock(session.endsAt)}` : "Paused")
+      : isOffer
+        ? (session.offer === "break" ? "Break complete" : "Sprint complete")
+        : "";
+
+  const sprintMin = phase === "focus"
+    ? Math.max(0, Math.floor((session.totalMs - remaining) / 60000))
+    : 0;
+  focusModeGoal.textContent = `${focusState.dayMin + sprintMin} / ${focusState.settings.goalMin} min today`;
 }
 
 function renderFocusPill() {
@@ -4478,6 +4670,32 @@ focusOfferDoneButton.addEventListener("click", endFocus);
 focusPill.addEventListener("click", revealFocusDock);
 focusSettingsButton.addEventListener("click", () => setFocusSettingsOpen(!focusSettingsOpen));
 
+/* Full-window focus mode shares the dock's controls and state. The buttons
+   call the same functions, so the two surfaces can never disagree. */
+focusDial.addEventListener("click", () => setFocusModeOpen(true, true, focusDial));
+focusExpandButton.addEventListener("click", () => setFocusModeOpen(true, true, focusExpandButton));
+focusModeClose.addEventListener("click", () => setFocusModeOpen(false));
+focusMode.addEventListener("click", event => {
+  if (event.target.closest("[data-focus-mode-dismiss]")) setFocusModeOpen(false);
+});
+focusMode.addEventListener("keydown", event => trapDialogFocus(event, focusMode));
+focusModePause.addEventListener("click", () => {
+  if (focusState.session.running) pauseFocus();
+  else resumeFocus();
+});
+focusModeFinish.addEventListener("click", finishFocus);
+focusModeSkip.addEventListener("click", () => {
+  openFocusOffer("break");
+  announce("Break skipped.");
+  showToast("Break skipped.");
+});
+focusModeBreak.addEventListener("click", () => {
+  if (focusState.session.offer === "break") beginFocus(focusState.session.taskId);
+  else takeFocusBreak();
+});
+focusModeKeep.addEventListener("click", () => beginFocus(focusState.session.taskId));
+focusModeDone.addEventListener("click", endFocus);
+
 document.querySelectorAll("[data-focus-step]").forEach(button => {
   button.addEventListener("click", () => stepFocusSetting(button.dataset.focusStep, Number(button.dataset.delta)));
 });
@@ -4528,6 +4746,11 @@ document.addEventListener("click", event => {
 });
 
 document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && focusModeOpen) {
+    event.preventDefault();
+    setFocusModeOpen(false);
+    return;
+  }
   if (event.key === "Escape" && focusSettingsOpen) {
     event.preventDefault();
     closeFocusSettings();

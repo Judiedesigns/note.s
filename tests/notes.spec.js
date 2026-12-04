@@ -339,6 +339,112 @@ test("the focus dial draws the sprint as a ring", async ({ page }) => {
   await expect(dial).toBeHidden();
 });
 
+test("focus mode shows the live sprint and leaving never stops it", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 12, 10, 0, 0) });
+  await page.evaluate(() => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([
+      { id: "mode-a", type: "task", title: "Draft Q4 report", body: "", dueDate: "2026-11-12", done: false, focusedMin: 0, createdAt: Date.now(), updatedAt: Date.now() }
+    ]));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await page.getByRole("button", { name: "Start focus on Draft Q4 report" }).click();
+  await page.clock.fastForward(5 * 60 * 1000);
+
+  // The corner icon is the explicit way in; the dial is the quick one.
+  await page.locator("#focus-expand").click();
+  const room = page.locator("#focus-mode");
+  await expect(room).toBeVisible();
+  await expect(room.getByRole("dialog", { name: "Focus" })).toBeVisible();
+  await expect(page.locator("#focus-mode-phase")).toHaveText("Focus");
+  await expect(page.locator("#focus-mode-clock")).toHaveText("20:00");
+  await expect(page.locator("#focus-mode-task")).toContainText("Draft Q4 report");
+  await expect(page.locator("#focus-mode-goal")).toHaveText("5 / 60 min today");
+  expect(await page.evaluate(() => document.getElementById("main-content").inert)).toBe(true);
+
+  // The big ring is the dock's ring: hand at 72° and four fifths still to run.
+  const circumference = 2 * Math.PI * 46;
+  expect(await page.locator("#focus-mode-arc").evaluate(el => parseFloat(el.style.strokeDashoffset)))
+    .toBeCloseTo(circumference * 0.8, 0);
+  expect(await page.locator("#focus-mode-hand").evaluate(el => Number(el.style.transform.replace(/[^\d.-]/g, ""))))
+    .toBeCloseTo(72, 0);
+
+  // Tab cannot walk out into the inert desktop.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(await room.evaluate(el => el.contains(document.activeElement))).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(room).toBeHidden();
+  expect(await page.evaluate(() => document.getElementById("main-content").inert)).toBe(false);
+  // Focus lands back on the control that opened the room.
+  await expect(page.locator("#focus-expand")).toBeFocused();
+
+  // The backdrop is the second exit, and it behaves the same way.
+  await page.locator("#focus-expand").click();
+  await expect(room).toBeVisible();
+  await page.locator(".focus-mode-backdrop").click({ position: { x: 4, y: 4 } });
+  await expect(room).toBeHidden();
+
+  // Leaving is a view change: the sprint kept counting while the room was up.
+  await page.clock.fastForward(60 * 1000);
+  await expect(page.locator("#focus-time")).toHaveText("19:00");
+});
+
+test("focus mode carries the sprint, break, and offer", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 12, 10, 0, 0) });
+  await page.evaluate(() => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([
+      { id: "mode-b", type: "task", title: "Draft Q4 report", body: "", dueDate: "2026-11-12", done: false, focusedMin: 0, createdAt: Date.now(), updatedAt: Date.now() }
+    ]));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await page.getByRole("button", { name: "Start focus on Draft Q4 report" }).click();
+
+  // The dial itself is the other way in.
+  await page.locator("#focus-dial").click();
+  await expect(page.locator("#focus-mode")).toBeVisible();
+
+  // Pausing in the room pauses the session everywhere.
+  await page.locator("#focus-mode-pause").click();
+  await expect(page.locator("#focus-mode-pause")).toHaveText("Resume");
+  await expect(page.locator("#focus-mode-meta")).toHaveText("Paused");
+  await expect(page.locator("#focus-pause")).toHaveText("Resume");
+  await page.clock.fastForward(60 * 1000);
+  await expect(page.locator("#focus-mode-clock")).toHaveText("25:00");
+  await page.locator("#focus-mode-pause").click();
+  await expect(page.locator("#focus-mode-pause")).toHaveText("Pause");
+
+  // Finishing opens the offer inside the room, not behind it.
+  await page.locator("#focus-mode-finish").click();
+  await expect(page.locator("#focus-mode-offer")).toBeVisible();
+  await expect(page.locator("#focus-mode-controls")).toBeHidden();
+  await expect(page.locator("#focus-mode-phase")).toHaveText("Sprint done");
+  await expect(page.locator("#focus-mode-clock")).toHaveText("Done");
+
+  await page.locator("#focus-mode-break").click();
+  await expect(page.locator("#focus-mode")).toHaveClass(/is-break/);
+  await expect(page.locator("#focus-mode-clock")).toHaveText("5:00");
+  await expect(page.locator("#focus-mode-skip")).toBeVisible();
+  await expect(page.locator("#focus-mode-finish")).toBeHidden();
+
+  await page.clock.fastForward(5 * 60 * 1000 + 1000);
+  await expect(page.locator("#focus-mode-phase")).toHaveText("Break over");
+  await expect(page.locator("#focus-mode-break")).toHaveText("Back to work");
+  await expect(page.locator("#focus-mode-keep")).toBeHidden();
+
+  await page.locator("#focus-mode-break").click();
+  await expect(page.locator("#focus-mode-phase")).toHaveText("Focus");
+  await expect(page.locator("#focus-mode-clock")).toHaveText("25:00");
+
+  // Done closes the room and the session together.
+  await page.locator("#focus-mode-finish").click();
+  await page.locator("#focus-mode-done").click();
+  await expect(page.locator("#focus-mode")).toBeHidden();
+  await expect(page.locator("#focus-phase")).toHaveText("Ready");
+});
+
 test("switching focus saves the current task first", async ({ page }) => {
   await page.clock.install({ time: new Date(2026, 10, 12, 10, 0, 0) });
   await page.evaluate(() => {
