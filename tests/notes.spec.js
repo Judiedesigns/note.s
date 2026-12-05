@@ -104,6 +104,74 @@ test("planner UI fits the viewport", async ({ page }) => {
   expect(horizontalOverflow).toBe(false);
 });
 
+test("phone shell stays compact and the week strip opens on today", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => {
+    const today = new Date();
+    const key = [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, "0"),
+      String(today.getDate()).padStart(2, "0")
+    ].join("-");
+    const tasks = Array.from({ length: 8 }, (_, index) => ({
+      id: `phone-${index}`,
+      type: "task",
+      title: `Phone task ${index + 1}`,
+      body: "",
+      dueDate: key,
+      done: false,
+      focusedMin: 0,
+      createdAt: Date.now() - index,
+      updatedAt: Date.now() - index
+    }));
+    localStorage.setItem("random_notes_v1", JSON.stringify(tasks));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+
+  // The three desktop shortcuts collapse to icon-sized buttons and the brand
+  // text steps aside for the section tabs.
+  const icons = page.locator(".desktop-icons .desktop-icon");
+  await expect(icons).toHaveCount(3);
+  const iconBox = await icons.first().boundingBox();
+  expect(iconBox.width).toBeLessThanOrEqual(48);
+  await expect(page.locator(".menu-brand-name")).toBeHidden();
+
+  const shell = await page.evaluate(() => {
+    const win = document.querySelector(".app-window.active-surface");
+    const dock = document.querySelector(".taskbar");
+    return {
+      overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
+      windowBottom: win.getBoundingClientRect().bottom,
+      dockTop: dock.getBoundingClientRect().top
+    };
+  });
+  expect(shell.overflowX).toBe(false);
+  // The whole window, status line included, sits above the dock.
+  expect(shell.windowBottom).toBeLessThanOrEqual(shell.dockTop + 1);
+
+  await openCalendarView(page, "week");
+  const strip = page.locator(".calendar-view.is-week");
+  await expect(strip).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const view = document.querySelector(".calendar-view.is-week");
+    const week = document.querySelector(".calendar-week");
+    const today = document.querySelector(".calendar-week-col.is-today");
+    const viewRect = view.getBoundingClientRect();
+    const todayRect = today.getBoundingClientRect();
+    return {
+      display: getComputedStyle(week).display,
+      snap: getComputedStyle(view).scrollSnapType,
+      scrollable: view.scrollWidth > view.clientWidth + 1,
+      todayInView: todayRect.left < viewRect.right && todayRect.right > viewRect.left
+    };
+  });
+  expect(layout.display).toBe("flex");
+  expect(layout.snap).toContain("x");
+  expect(layout.scrollable).toBe(true);
+  expect(layout.todayInView).toBe(true);
+});
+
 test("focus starts from the sidebar desk and the dock only shows a live session", async ({ page }) => {
   await openPlannerSurface(page);
   const dock = page.locator("#focus-dock");

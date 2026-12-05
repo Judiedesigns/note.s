@@ -5868,3 +5868,148 @@ body {
   .focus-mode-window,
   .focus-mode-backdrop { animation: none; }
 }
+
+/* ------------------------------------------------------------------ */
+/* Phone shell                                                         */
+/*                                                                     */
+/* The desktop metaphor stays, but on a phone its furniture has to     */
+/* earn its pixels. The shortcuts become a compact quick-launch row,   */
+/* the menu bar gives its width to the section tabs, and the week      */
+/* becomes a swipeable strip of day cards instead of a clipped table.  */
+/* ------------------------------------------------------------------ */
+@media (max-width: 560px) {
+  .page {
+    padding: 2.3rem 0.4rem calc(4.7rem + env(safe-area-inset-bottom));
+  }
+
+  .desktop-grid {
+    margin-top: 0.35rem;
+    padding-bottom: 0;
+  }
+
+  /* The icons still carry their names for assistive tech; the labels go so
+     the row is a shortcut strip, not a second menu. */
+  .desktop-icons {
+    grid-template-columns: repeat(3, 46px);
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 0.55rem;
+  }
+
+  .desktop-icon {
+    width: 46px;
+    min-height: 44px;
+    padding: 2px;
+  }
+
+  .desktop-icon span { display: none; }
+
+  .desktop-icon .icon-art {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* The window title bar already names the app; the menu bar keeps the icon
+     and hands the rest of its width to the section tabs. */
+  .menu-brand-name { display: none; }
+  .menu-bar { gap: 6px; padding: 0 8px; }
+  .menu-bar .surface-tab { padding: 0 6px; font-size: 10.5px; }
+
+  .focus-pill { gap: 5px; padding: 0 7px; }
+
+  /* Leave room for the status footer above the dock: on a phone the window is
+     the whole app, so a list that eats the last 40px hides "Saved locally"
+     behind the dock until you scroll. Short phones get a shorter list rather
+     than a window that runs under the dock. */
+  .todo-board .items-list { max-height: min(40vh, calc(100vh - 31rem)); }
+
+  .window-titlebar { grid-template-columns: 54px minmax(0, 1fr) 54px; }
+
+  /* A toast belongs near the action, not over the menu bar and shortcuts. */
+  .toast {
+    top: auto;
+    right: 10px;
+    left: 10px;
+    bottom: calc(5.2rem + env(safe-area-inset-bottom));
+    max-width: none;
+    transform: translateY(10px) scale(0.98);
+  }
+
+  .toast.show { transform: translateY(0) scale(1); }
+
+  /* Week: a horizontal strip with snap points. Two full days and a peek of
+     the third say "there is more this way" better than a cut-off column. */
+  .calendar-view.is-week {
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 1px;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    /* Fade the edges so the half-visible day reads as "more this way"
+       instead of a column that got cut off. */
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 6px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 6px), transparent 100%);
+  }
+
+  .calendar-week {
+    display: flex;
+    width: max-content;
+    min-width: 0;
+  }
+
+  .calendar-week-col {
+    flex: 0 0 32vw;
+    min-width: 108px;
+    max-width: 150px;
+    scroll-snap-align: start;
+  }
+
+  .calendar-week-head { padding: 7px 8px 6px; }
+
+  .calendar-week-body {
+    min-height: 7.5rem;
+    /* Cap the well so one busy day cannot stretch every other column; a long
+       day scrolls inside its own card instead. */
+    max-height: 12rem;
+  }
+
+  /* Without this the chips shrink to fit the capped well and clip their own
+     text; letting them keep their height is what makes the card scroll. */
+  .calendar-week-body > * { flex: 0 0 auto; }
+
+  /* Three dots fill a phone cell; the "+N more" stays on one line. */
+  .calendar-view.is-month .calendar-more {
+    font-size: 8px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 400px) {
+  /* With a sprint running the pill, the tabs, and the brand icon all need the
+     width; the dot and the time still read at a glance without the label. */
+  #focus-pill-label { display: none; }
+  .menu-bar .surface-tab { padding: 0 5px; font-size: 10px; }
+}
+
+/* Short landscape phones: the shortcut row is the first thing to go so the
+   window can breathe above the dock. */
+@media (max-height: 560px) and (max-width: 900px) {
+  .desktop-icons { display: none; }
+  .page { padding-top: 2.2rem; }
+  .desktop-grid { margin-top: 0; }
+
+  /* The window is capped to the space above the dock, so the shell has to
+     shrink with it; otherwise its 500px floor clips capture and the status line. */
+  .planner-window.window-height-capped > .window-body.planner-shell {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .todo-board .items-list { max-height: calc(100vh - 16rem); }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .taskbar { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  /* Fixed backgrounds are repainted on every scroll on iOS; the wallpaper
+     does not need to be one. */
+  body { background-attachment: scroll; }
+}

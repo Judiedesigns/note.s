@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261204a">
+<link rel="stylesheet" href="styles.css?v=ui-20261205g">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -30,7 +30,7 @@
 <main class="page" id="main-content">
   <header class="menu-bar">
     <div class="menu-group">
-      <span class="menu-brand"><img src="assets/icons/planner.png" alt="">Random Notes</span>
+      <span class="menu-brand"><img src="assets/icons/planner.png" alt=""><span class="menu-brand-name">Random Notes</span></span>
       <span class="menu-item">Planner</span>
       <span class="menu-item">File</span>
       <span class="menu-item">Edit</span>
@@ -570,6 +570,9 @@ const NOTE_PAGE_SIZE = 10;
 
 let items = [];
 let activeView = "today";
+// On phones the week is a horizontal strip, so "today" can start off-screen.
+// The first render (and each view switch) brings it into view.
+let weekScrollPending = true;
 let lastCalendarMode = "month";
 // Week and Month capture a plain task by default; Event is an explicit choice.
 let quickCaptureKind = "task";
@@ -2386,6 +2389,7 @@ function setPlannerView(view) {
   if (requested === "today" || !wasCalendar) quickCaptureKind = "task";
   if (isCalendarView(activeView)) {
     lastCalendarMode = activeView;
+    if (activeView === "week") weekScrollPending = true;
     if (wasCalendar) {
       // Keep the day the user was looking at when switching Month <-> Week.
       calendarCursor = parseLocalDate(focusedDate || toDateInputValue(new Date()));
@@ -2406,6 +2410,7 @@ function stepCalendar(direction) {
     calendarCursor = addMonths(calendarCursor, direction);
   } else if (activeView === "week") {
     calendarCursor = addDays(calendarCursor, direction * 7);
+    weekScrollPending = true;
   } else {
     return;
   }
@@ -2755,6 +2760,24 @@ function renderWeekView(allTasks) {
   }
 
   calendarView.appendChild(weekEl);
+
+  // A phone only shows about three days, so open the strip on today (or the
+  // focused day) instead of stranding it off to the right.
+  if (weekScrollPending) {
+    weekScrollPending = false;
+    const target =
+      weekEl.querySelector(".calendar-week-col.is-focused") ||
+      weekEl.querySelector(".calendar-week-col.is-today");
+    if (target && calendarView.scrollWidth > calendarView.clientWidth + 1) {
+      const calRect = calendarView.getBoundingClientRect();
+      const colRect = target.getBoundingClientRect();
+      const center = (calendarView.clientWidth - colRect.width) / 2;
+      calendarView.scrollLeft = Math.max(
+        0,
+        calendarView.scrollLeft + (colRect.left - calRect.left) - center
+      );
+    }
+  }
 }
 
 function createNoDateTray(allTasks) {
@@ -4473,6 +4496,11 @@ function setFocusModeOpen(open, returnFocus = true, opener = null) {
     // Nothing from the dock should stay open behind the room.
     if (focusSettingsOpen) setFocusSettingsOpen(false);
     if (focusDeskOpen) closeFocusDesk(false);
+    // A toast raised by the click that started the sprint has no business
+    // floating over the dark room; the room itself is the confirmation.
+    clearTimeout(toastTimer);
+    const toast = document.getElementById("toast");
+    if (toast) toast.classList.remove("show");
     // Come back to whichever control opened the room (dial or corner icon).
     // Touch browsers do not focus a button on tap, so the caller passes it.
     const source = opener || document.activeElement;
@@ -5049,7 +5077,10 @@ function fitPlannerHeight() {
   const bottomLimit = overlapsDock ? Math.min(window.innerHeight, taskbarRect.top) : window.innerHeight;
   const available = Math.floor(bottomLimit - rect.top - 12);
   if (available > 0 && rect.height > available) {
-    surface.style.maxHeight = `${Math.max(320, available)}px`;
+    // A short landscape phone has less room above the dock than the old 320px
+    // floor allowed, so the floor follows the viewport instead of overflowing.
+    const minWindowHeight = window.innerHeight < 560 ? 220 : 320;
+    surface.style.maxHeight = `${Math.max(minWindowHeight, available)}px`;
     surface.classList.add("window-height-capped");
   }
 }
