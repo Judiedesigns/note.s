@@ -11,11 +11,13 @@ Everything is saved in `localStorage` first, so it still works in the same brows
 ## Features
 
 - Retro desktop UI with draggable desktop icons and movable windows
+- Seven photographic wallpapers — Sky, Clouds, Alpine, Forest, Coast, Night, and Desert — picked from the center of the menu bar; Sky is the painted default, the choice is remembered locally, each photo sets the browser theme color, and phones/portrait tablets get their own portrait crops; wide and portrait copies are sized and encoded so the whole offline shell stays around 2 MB
+- The wallpaper picker is a keyboard radio group: arrow keys preview a photo, Home/End jump to the ends, Escape closes, and **Reset to default** returns to Sky; the preview is saved and retints the browser when the picker closes, focused photos get a two-tone ring, short screens tighten into a compact grid or bottom sheet, and every photo is bundled so it still works offline
 - Windows can be resized by dragging the left or right edge, the bottom edge, or the bottom corners; the bottom-right grip is always visible and sizes persist across reloads
 - Keyboard window control: focus a title bar and use arrow keys to move, or Shift plus arrow keys to resize
 - Three planner views — Today, Week, and Month — with no separate Calendar destination
 - The active view survives a reload, and Week or Month keeps the last period you were looking at
-- Today shows only what is still on the plate: open tasks due today, open overdue tasks, undated tasks, and today's events; anything checked off today stays visible struck through, while tasks finished on an earlier day stay on that day
+- Today shows only what is still open: open tasks due today, open overdue tasks, undated tasks, and today's events; checked-off tasks leave Today, while Week, Month, and the day panel keep them on their day so they can still be reviewed or reopened
 - Overdue, Today, and No date only earn a group heading when more than one group has items
 - The sidebar **Focus** row is the home of the timer: it reads Off, the remaining time, or Break, and opens a Start a focus sprint dialog where you pick the task and a 15, 25, or 50 minute sprint
 - Today shows the live session in a dock while a sprint runs or is paused; on phones, where the sidebar is collapsed, the idle dock is the way in

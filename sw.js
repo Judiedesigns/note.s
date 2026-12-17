@@ -2,15 +2,36 @@
 // Network-first keeps normal browsing fresh; the cache is the fallback when
 // the network is slow or unavailable.
 
-const CACHE_NAME = "random-notes-shell-v34";
+const CACHE_NAME = "random-notes-shell-v46";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./favicon.svg",
+  "./bg-2.jpg",
   "./assets/icons/planner.png",
   "./assets/icons/notes.png",
-  "./assets/icons/readme.png"
+  "./assets/icons/readme.png",
+  "./assets/wallpapers/sky-classic-thumb.webp",
+  "./assets/wallpapers/clouds-wide.avif",
+  "./assets/wallpapers/clouds-thumb.webp",
+  "./assets/wallpapers/alpine-wide.avif",
+  "./assets/wallpapers/alpine-thumb.webp",
+  "./assets/wallpapers/forest-wide.avif",
+  "./assets/wallpapers/forest-thumb.webp",
+  "./assets/wallpapers/coast-wide.avif",
+  "./assets/wallpapers/coast-thumb.webp",
+  "./assets/wallpapers/night-wide.avif",
+  "./assets/wallpapers/night-thumb.webp",
+  "./assets/wallpapers/desert-wide.avif",
+  "./assets/wallpapers/desert-thumb.webp",
+  "./assets/wallpapers/sky-portrait.avif",
+  "./assets/wallpapers/clouds-portrait.avif",
+  "./assets/wallpapers/alpine-portrait.avif",
+  "./assets/wallpapers/forest-portrait.avif",
+  "./assets/wallpapers/coast-portrait.avif",
+  "./assets/wallpapers/night-portrait.avif",
+  "./assets/wallpapers/desert-portrait.avif"
 ];
 
 self.addEventListener("install", event => {

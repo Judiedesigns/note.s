@@ -25,31 +25,33 @@ test.beforeEach(async ({ page }) => {
   await page.reload({ waitUntil: "domcontentloaded" });
 });
 
-async function openNotesSurface(page) {
-  const notesTab = page.getByRole("tab", { name: "Notes" });
-  if (await notesTab.isVisible()) {
-    await notesTab.click();
-  } else {
-    await page.getByRole("button", { name: "Open Notes" }).click();
+// The top strip is the wallpaper control now, so sections open from the
+// desktop shortcuts. Very short landscape windows hide that row; the dock is
+// the last fallback.
+async function openSurface(page, { tab, windowName, label }) {
+  const surfaceTab = page.getByRole("tab", { name: tab });
+  if (await surfaceTab.isVisible()) {
+    await surfaceTab.click();
+    return;
   }
+  const icon = page.getByRole("button", { name: `Open ${label}` });
+  if (await icon.isVisible()) {
+    await icon.click();
+    return;
+  }
+  await page.locator(`.taskbar-item[data-taskbar-window="${windowName}"]`).click();
+}
+
+async function openNotesSurface(page) {
+  await openSurface(page, { tab: "Notes", windowName: "notes", label: "Notes" });
 }
 
 async function openPlannerSurface(page) {
-  const plannerTab = page.getByRole("tab", { name: "Planner" });
-  if (await plannerTab.isVisible()) {
-    await plannerTab.click();
-  } else {
-    await page.getByRole("button", { name: "Open Planner" }).click();
-  }
+  await openSurface(page, { tab: "Planner", windowName: "planner", label: "Planner" });
 }
 
 async function openReadmeSurface(page) {
-  const readmeTab = page.getByRole("tab", { name: "README.txt" });
-  if (await readmeTab.isVisible()) {
-    await readmeTab.click();
-  } else {
-    await page.getByRole("button", { name: "Open README" }).click();
-  }
+  await openSurface(page, { tab: "README.txt", windowName: "readme", label: "README" });
 }
 
 // Desktop and tablet show the view switch in the sidebar; collapsed layouts
@@ -104,6 +106,312 @@ test("planner UI fits the viewport", async ({ page }) => {
   expect(horizontalOverflow).toBe(false);
 });
 
+test("wallpaper can be changed from the top strip and is remembered", async ({ page }) => {
+  const toggle = page.getByRole("button", { name: "Change wallpaper" });
+  const menu = page.getByRole("dialog", { name: "Choose a wallpaper" });
+  // Phones and portrait tablets get the dedicated portrait crop, so the
+  // expected file depends on the project's viewport.
+  const portrait = await page.evaluate(() => matchMedia("(max-width: 900px) and (orientation: portrait)").matches);
+  const wallpaperFile = name => name === "sky"
+    ? (portrait ? "assets/wallpapers/sky-portrait.avif" : "bg-2.jpg")
+    : `assets/wallpapers/${name}-${portrait ? "portrait" : "wide"}.avif`;
+  await expect(toggle).toBeVisible();
+  await expect(menu).toBeHidden();
+
+  // The control sits in the center slot the section tabs used to occupy.
+  const bar = await page.locator(".menu-bar").boundingBox();
+  const button = await toggle.boundingBox();
+  const center = button.x + button.width / 2;
+  expect(center).toBeGreaterThan(bar.x + bar.width * 0.4);
+  expect(center).toBeLessThan(bar.x + bar.width * 0.6);
+
+  await toggle.click();
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Sky" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator(".wallpaper-badge")).toHaveText("Default");
+
+  // The choices are real photo files, not gradient placeholders.
+  for (const name of ["Clouds", "Alpine", "Forest", "Coast", "Night", "Desert"]) {
+    await expect(page.getByRole("radio", { name })).toBeVisible();
+  }
+
+  await page.getByRole("radio", { name: "Alpine" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "alpine");
+  expect(await page.evaluate(() => localStorage.getItem("random_notes_wallpaper_v1"))).toBe("alpine");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(wallpaperFile("alpine"));
+
+  // The preference survives a reload, and the picker shows the saved choice.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "alpine");
+  await toggle.click();
+  await expect(page.getByRole("radio", { name: "Alpine" })).toHaveAttribute("aria-checked", "true");
+
+  // Arrow keys move through the photos and apply them as they go.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("radio", { name: "Forest" })).toBeFocused();
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "forest");
+
+  // Escape closes the picker and returns focus to the control.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // Sky clears the override so the original painted wallpaper comes back.
+  await toggle.click();
+  await page.getByRole("radio", { name: "Sky" }).click();
+  expect(await page.evaluate(() => document.body.getAttribute("data-wallpaper"))).toBeNull();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(wallpaperFile("sky"));
+
+  // The explicit reset works from the keyboard: Tab from the selected photo
+  // reaches Reset without closing the picker, and Enter applies it.
+  await toggle.click();
+  await page.getByRole("radio", { name: "Desert" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "desert");
+  await toggle.click();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Reset to default" })).toBeFocused();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => document.body.getAttribute("data-wallpaper"))).toBeNull();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(wallpaperFile("sky"));
+  expect(await page.evaluate(() => localStorage.getItem("random_notes_wallpaper_v1"))).toBe("sky");
+
+  // Tabbing past the last stop closes the picker instead of trapping focus.
+  await toggle.click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // Shift+Tab mirrors that: Reset steps back to the selected photo, and the
+  // photo steps back out to the control.
+  await toggle.click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("radio", { name: "Sky" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // The cloud photo from the previous build is still available as its own
+  // choice rather than being lost.
+  await toggle.click();
+  await page.getByRole("radio", { name: "Clouds" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "clouds");
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(wallpaperFile("clouds"));
+});
+
+test("wallpaper arrow previews commit once when the picker closes", async ({ page }) => {
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const toggle = page.getByRole("button", { name: "Change wallpaper" });
+  const menu = page.getByRole("dialog", { name: "Choose a wallpaper" });
+  const themeColor = () => page.locator('meta[name="theme-color"]').getAttribute("content");
+  const writes = () => page.evaluate(() => window.__wallpaperWrites);
+
+  // Count storage writes after load, without changing the starting choice.
+  await page.evaluate(() => {
+    window.__wallpaperWrites = [];
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "random_notes_wallpaper_v1") window.__wallpaperWrites.push(value);
+      return original.call(this, key, value);
+    };
+  });
+  const initialTheme = await themeColor();
+
+  await toggle.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Sky" })).toBeFocused();
+
+  // Arrows, End, and Home repaint the desktop and move the radio selection,
+  // but neither write storage nor retint the browser until the picker closes.
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "alpine");
+  await expect(page.getByRole("radio", { name: "Alpine" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("radio", { name: "Sky" })).toHaveAttribute("aria-checked", "false");
+  expect(await writes()).toEqual([]);
+  expect(await themeColor()).toBe(initialTheme);
+
+  await page.keyboard.press("End");
+  await expect(page.getByRole("radio", { name: "Clouds" })).toBeFocused();
+  await expect(page.getByRole("radio", { name: "Clouds" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("body")).toHaveAttribute("data-wallpaper", "clouds");
+  await page.keyboard.press("Home");
+  await expect(page.getByRole("radio", { name: "Sky" })).toBeFocused();
+  await expect(page.locator("body")).not.toHaveAttribute("data-wallpaper", /.+/);
+  expect(await writes()).toEqual([]);
+  expect(await themeColor()).toBe(initialTheme);
+
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await expect.poll(writes).toEqual(["alpine"]);
+  expect(await page.evaluate(() => localStorage.getItem("random_notes_wallpaper_v1"))).toBe("alpine");
+  expect(await themeColor()).toBe("#8ea4bd");
+  await expect(page.locator("#sr-status")).toHaveText("Alpine wallpaper applied.");
+
+  // Closing without moving through the photos does not rewrite anything.
+  await toggle.click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  expect(await writes()).toEqual(["alpine"]);
+
+  // Choosing a photo commits on the click and closes; choosing it again later
+  // closes without a redundant write.
+  await toggle.click();
+  await page.getByRole("radio", { name: "Coast" }).click();
+  await expect(menu).toBeHidden();
+  await expect.poll(writes).toEqual(["alpine", "coast"]);
+  expect(await themeColor()).toBe("#8fc4cf");
+
+  await toggle.click();
+  await page.getByRole("radio", { name: "Coast" }).click();
+  await expect(menu).toBeHidden();
+  expect(await writes()).toEqual(["alpine", "coast"]);
+
+  // Reset commits Sky exactly once.
+  await toggle.click();
+  await page.getByRole("button", { name: "Reset to default" }).click();
+  await expect(menu).toBeHidden();
+  await expect.poll(writes).toEqual(["alpine", "coast", "sky"]);
+  expect(await themeColor()).toBe("#c9b7c9");
+});
+
+test("portrait screens use art-directed wallpaper crops", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const portrait = await page.evaluate(() => matchMedia("(max-width: 900px) and (orientation: portrait)").matches);
+  test.skip(!portrait, "wide or landscape screens use the wide originals");
+
+  for (const name of ["sky", "clouds", "alpine", "forest", "coast", "night", "desert"]) {
+    await page.evaluate(wallpaper => {
+      if (wallpaper === "sky") document.body.removeAttribute("data-wallpaper");
+      else document.body.setAttribute("data-wallpaper", wallpaper);
+    }, name);
+
+    const source = await page.evaluate(() => {
+      const match = getComputedStyle(document.body).backgroundImage.match(/url\("([^"]*portrait\.avif)"\)/);
+      return match ? match[1] : "";
+    });
+    expect(source).toContain(`${name}-portrait.avif`);
+
+    // Check the file really decodes, not just that the CSS names it.
+    const size = await page.evaluate(src => new Promise((resolve, reject) => {
+      const probe = new Image();
+      probe.onload = () => resolve([probe.naturalWidth, probe.naturalHeight]);
+      probe.onerror = () => reject(new Error(`Could not load ${src}`));
+      probe.src = src;
+    }), source);
+    expect(size[0]).toBeGreaterThan(0);
+    expect(size[1]).toBeGreaterThan(size[0]);
+  }
+});
+
+test("offline shell precache stays lightweight and complete", async ({ page }) => {
+  const fs = require("fs");
+  const path = require("path");
+  const source = fs.readFileSync(path.join(__dirname, "..", "sw.js"), "utf8");
+  const block = source.match(/const SHELL_ASSETS = \[([\s\S]*?)\];/);
+  expect(block).not.toBeNull();
+  const assets = [...block[1].matchAll(/"\.\/([^"]+)"/g)].map(match => match[1]);
+  expect(assets.length).toBeGreaterThan(0);
+
+  let total = 0;
+  for (const asset of assets) {
+    const response = await page.request.get(`/${asset}`);
+    expect(response.ok(), asset).toBe(true);
+    total += (await response.body()).length;
+  }
+
+  // Guard against wallpapers creeping back up to multi-megabyte 4K files:
+  // wide copies stay at 2560px, portrait crops at 1200px and thumbs at 320px.
+  expect(total).toBeLessThan(2.5 * 1024 * 1024);
+});
+
+test("wallpaper picker compacts into a bottom sheet on short screens", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  const toggle = page.getByRole("button", { name: "Change wallpaper" });
+  const menu = page.getByRole("dialog", { name: "Choose a wallpaper" });
+  await toggle.click();
+  await expect(menu).toBeVisible();
+  // Let the 150ms sheet settle before measuring its resting geometry.
+  await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+
+  const box = await menu.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(-0.5);
+  expect(box.x + box.width).toBeLessThanOrEqual(390.5);
+  expect(box.y + box.height).toBeLessThanOrEqual(500.5);
+  // Docked to the bottom edge, shorter than the full four-row panel.
+  expect(500 - (box.y + box.height)).toBeLessThan(1.5);
+  expect(box.height).toBeLessThan(340);
+  expect(box.y).toBeGreaterThan(120);
+
+  // All seven photos remain reachable, including the last full-width tile.
+  await expect(page.getByRole("radio")).toHaveCount(7);
+  const clouds = page.getByRole("radio", { name: "Clouds" });
+  await expect(clouds).toBeVisible();
+  const cloudsBox = await clouds.boundingBox();
+  expect(cloudsBox.y + cloudsBox.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+
+  const columns = await page.locator(".wallpaper-grid").evaluate(element =>
+    getComputedStyle(element).gridTemplateColumns.split(" ").length
+  );
+  expect(columns).toBe(3);
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
+test("focused wallpaper photo draws a two-tone ring", async ({ page }) => {
+  const toggle = page.getByRole("button", { name: "Change wallpaper" });
+  const menu = page.getByRole("dialog", { name: "Choose a wallpaper" });
+  await toggle.focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("radio", { name: "Sky" })).toBeFocused();
+
+  const ring = await page.getByRole("radio", { name: "Sky" }).evaluate(button => ({
+    outline: getComputedStyle(button).outlineStyle,
+    shadow: getComputedStyle(button.querySelector(".wallpaper-swatch")).boxShadow
+  }));
+  expect(ring.outline).toBe("none");
+  // White inner ring against the photo, then the accent ring outside it.
+  expect(ring.shadow).toContain("rgb(255, 255, 255) 0px 0px 0px 2px");
+  expect(ring.shadow).toContain("rgb(109, 107, 198) 0px 0px 0px 4px");
+  expect(ring.shadow.indexOf("rgb(255, 255, 255)")).toBeLessThan(ring.shadow.indexOf("rgb(109, 107, 198)"));
+});
+
+test("short landscape screens keep a compact anchored wallpaper grid", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  const toggle = page.getByRole("button", { name: "Change wallpaper" });
+  const menu = page.getByRole("dialog", { name: "Choose a wallpaper" });
+  await toggle.click();
+  await expect(menu).toBeVisible();
+  await menu.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+
+  const box = await menu.boundingBox();
+  const dock = await page.locator(".taskbar").boundingBox();
+  expect(box.y + box.height).toBeLessThanOrEqual(390.5);
+  expect(box.y + box.height).toBeLessThan(dock.y);
+  expect(box.height).toBeLessThan(240);
+
+  const columns = await page.locator(".wallpaper-grid").evaluate(element =>
+    getComputedStyle(element).gridTemplateColumns.split(" ").length
+  );
+  expect(columns).toBe(4);
+  await expect(page.getByRole("radio", { name: "Clouds" })).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
 test("phone shell stays compact and the week strip opens on today", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => {
@@ -130,7 +438,7 @@ test("phone shell stays compact and the week strip opens on today", async ({ pag
   await openPlannerSurface(page);
 
   // The three desktop shortcuts collapse to icon-sized buttons and the brand
-  // text steps aside for the section tabs.
+  // text steps aside for the wallpaper control.
   const icons = page.locator(".desktop-icons .desktop-icon");
   await expect(icons).toHaveCount(3);
   const iconBox = await icons.first().boundingBox();
@@ -580,8 +888,9 @@ test("focus sprint logs minutes and asks what to do next", async ({ page }) => {
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
   await expect(page.locator("#focus-pill")).toBeHidden();
 
-  await cardA.locator(".check").check();
-  await expect(cardA).toHaveClass(/done/);
+  await cardA.locator(".check").click();
+  // Checking it off moves it out of Today and hands the next sprint to Anita.
+  await expect(cardA).toHaveCount(0);
   await expect(page.locator("#focus-task")).toContainText("Up next: Reply to Anita about the deck");
 });
 
@@ -784,18 +1093,37 @@ test("adds and completes a task for today", async ({ page }) => {
   await page.locator("#task-quick-input").press("Enter");
 
   const plannerWindow = page.getByLabel("Planner app");
-  await expect(plannerWindow.getByLabel("Saved tasks").getByText("Edit script and film B-roll")).toBeVisible();
+  const saved = plannerWindow.getByLabel("Saved tasks");
+  await expect(saved.getByText("Edit script and film B-roll")).toBeVisible();
   await expect(plannerWindow.getByText("1 task | 1 open")).toBeVisible();
 
-  const checkbox = plannerWindow.getByRole("checkbox", { name: "Mark task as done" });
-  await checkbox.click();
-  await expect(plannerWindow.getByText("1 task | 0 open")).toBeVisible();
+  await plannerWindow.getByRole("checkbox", { name: "Mark task as done" }).click();
+  // Checking a task off moves it out of Today.
+  await expect(saved.getByText("Edit script and film B-roll")).toHaveCount(0);
+  await expect(plannerWindow.getByText("0 tasks | 0 open")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("random_notes_v1"))[0].done)).toBe(true);
 
+  // It stays on its day in Week, where the day popup can reopen it.
+  await openPlannerView(page, "week");
+  const doneChip = page.locator('#calendar-view .calendar-chip[aria-label="Edit script and film B-roll (done)"]');
+  await expect(doneChip).toBeVisible();
+  await doneChip.click();
+  const dayPopup = page.locator("#day-popup");
+  await expect(dayPopup).toBeVisible();
+  await dayPopup.getByRole("checkbox", { name: "Mark Edit script and film B-roll as open" }).click();
+  await expect(dayPopup.getByRole("checkbox", { name: "Mark Edit script and film B-roll as done" })).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(dayPopup).toBeHidden();
+
+  // Reopened, it returns to Today and the open state survives a reload.
+  await openTodayView(page);
+  await expect(saved.getByText("Edit script and film B-roll")).toBeVisible();
+  await expect(plannerWindow.getByText("1 task | 1 open")).toBeVisible();
   await page.reload({ waitUntil: "domcontentloaded" });
   await openPlannerSurface(page);
   const reloadedPlannerWindow = page.getByLabel("Planner app");
-  await expect(reloadedPlannerWindow.getByRole("checkbox", { name: "Mark task as open" })).toBeChecked();
-  await expect(reloadedPlannerWindow.getByText("1 task | 0 open")).toBeVisible();
+  await expect(reloadedPlannerWindow.getByLabel("Saved tasks").getByText("Edit script and film B-roll")).toBeVisible();
+  await expect(reloadedPlannerWindow.getByText("1 task | 1 open")).toBeVisible();
 });
 
 test("quick capture keeps focus for consecutive tasks", async ({ page }) => {
@@ -1114,6 +1442,10 @@ test("the calendar header keeps range, navigation, and actions on one line", asy
   expect(nav.x).toBeGreaterThanOrEqual(title.x + title.width);
   // Nothing overlaps the grid below.
   expect(Math.max(nav.y + nav.height, tools.y + tools.height)).toBeLessThanOrEqual(calendar.y + 1);
+  // No empty track under the head: with the tools on the title line the
+  // calendar starts exactly where the header ends.
+  const head = await page.locator(".main-pane > .panel-head").boundingBox();
+  expect(calendar.y - (head.y + head.height)).toBeLessThanOrEqual(1);
 });
 
 test("create button and quick capture follow Today or Calendar", async ({ page }) => {
@@ -1776,7 +2108,7 @@ test("edit updates a task in place", async ({ page }) => {
   await expect(page.locator("#toast")).toHaveText("Task updated.");
 });
 
-test("Today keeps today\'s work and hides tasks finished on earlier days", async ({ page }) => {
+test("Today shows only open work and hides every checked-off task", async ({ page }) => {
   const today = todayValue();
   const yesterday = addDaysValue(-1);
   const lastWeek = addDaysValue(-9);
@@ -1794,15 +2126,10 @@ test("Today keeps today\'s work and hides tasks finished on earlier days", async
   const saved = page.getByLabel("Saved tasks");
   await expect(saved.getByText("Open task")).toBeVisible();
   await expect(saved.getByText("Late but open")).toBeVisible();
-  await expect(saved.getByText("Done today")).toBeVisible();
+  // Checked-off work leaves Today whether it was finished today or earlier;
+  // the calendar views still keep it reviewable on its day.
+  await expect(saved.getByText("Done today")).toHaveCount(0);
   await expect(saved.getByText("Done last week")).toHaveCount(0);
-
-  // A checked task has to read as finished, not just sit behind a filled box.
-  const decoration = await page
-    .locator("#task-list .task-card", { hasText: "Done today" })
-    .locator(".item-title")
-    .evaluate(element => getComputedStyle(element).textDecorationLine);
-  expect(decoration).toBe("line-through");
 
   // There is no status filter any more: Today is the filter.
   await expect(page.getByRole("button", { name: "Task status filter" })).toHaveCount(0);

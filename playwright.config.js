@@ -5,6 +5,9 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 module.exports = defineConfig({
   testDir: "./tests",
+  // Chromium can stall a new page after ~64 service-worker registrations in
+  // one worker; six workers keep each one comfortably below that ceiling.
+  workers: 6,
   timeout: 30000,
   expect: {
     timeout: 5000

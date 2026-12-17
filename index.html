@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261205g">
+<link rel="stylesheet" href="styles.css?v=ui-20261217a">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -36,10 +36,11 @@
       <span class="menu-item">Edit</span>
       <span class="menu-item">View</span>
     </div>
-    <div class="surface-switch" role="tablist" aria-label="App sections">
-      <button class="surface-tab active" type="button" data-surface-target="planner" role="tab" aria-selected="true" aria-controls="planner-window">Planner</button>
-      <button class="surface-tab" type="button" data-surface-target="notes" role="tab" aria-selected="false" aria-controls="notes-window">Notes</button>
-      <button class="surface-tab" type="button" data-surface-target="readme" role="tab" aria-selected="false" aria-controls="readme-window">README.txt</button>
+    <div class="menu-wallpaper-slot">
+      <button class="menu-wallpaper" id="wallpaper-toggle" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="wallpaper-menu" aria-label="Change wallpaper" title="Change wallpaper">
+        <span class="menu-wallpaper-swatch" aria-hidden="true"></span>
+        <span class="menu-wallpaper-label">Wallpaper</span>
+      </button>
     </div>
     <div class="menu-meta">
       <button class="focus-pill" id="focus-pill" type="button" hidden>
@@ -51,6 +52,44 @@
       <span id="menu-clock"></span>
     </div>
   </header>
+  <div class="wallpaper-menu" id="wallpaper-menu" role="dialog" aria-label="Choose a wallpaper" hidden>
+    <p class="wallpaper-menu-title">Wallpaper</p>
+    <div class="wallpaper-grid" role="radiogroup" aria-label="Wallpaper style">
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="true" tabindex="0" data-wallpaper="sky" aria-label="Sky (default wallpaper)">
+        <span class="wallpaper-swatch wallpaper-swatch-sky" aria-hidden="true">
+          <span class="wallpaper-badge">Default</span>
+        </span>
+        <span class="wallpaper-name">Sky</span>
+      </button>
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-wallpaper="alpine">
+        <span class="wallpaper-swatch wallpaper-swatch-alpine" aria-hidden="true"></span>
+        <span class="wallpaper-name">Alpine</span>
+      </button>
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-wallpaper="forest">
+        <span class="wallpaper-swatch wallpaper-swatch-forest" aria-hidden="true"></span>
+        <span class="wallpaper-name">Forest</span>
+      </button>
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-wallpaper="coast">
+        <span class="wallpaper-swatch wallpaper-swatch-coast" aria-hidden="true"></span>
+        <span class="wallpaper-name">Coast</span>
+      </button>
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-wallpaper="night">
+        <span class="wallpaper-swatch wallpaper-swatch-night" aria-hidden="true"></span>
+        <span class="wallpaper-name">Night</span>
+      </button>
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-wallpaper="desert">
+        <span class="wallpaper-swatch wallpaper-swatch-desert" aria-hidden="true"></span>
+        <span class="wallpaper-name">Desert</span>
+      </button>
+      <button class="wallpaper-option" type="button" role="radio" aria-checked="false" tabindex="-1" data-wallpaper="clouds">
+        <span class="wallpaper-swatch wallpaper-swatch-clouds" aria-hidden="true"></span>
+        <span class="wallpaper-name">Clouds</span>
+      </button>
+    </div>
+    <div class="wallpaper-menu-footer">
+      <button class="wallpaper-reset" id="wallpaper-reset" type="button">Reset to default</button>
+    </div>
+  </div>
   <div class="shell">
     <div class="desktop-icons" aria-label="Desktop shortcuts">
       <button class="desktop-icon planner-icon" type="button" data-open-window="planner" aria-label="Open Planner">
@@ -541,6 +580,19 @@ const WINDOW_POSITIONS_KEY = "random_notes_window_positions_v1";
 const ICON_POSITIONS_KEY = "random_notes_icon_positions_v1";
 const PLANNER_VIEW_KEY = "random_notes_planner_view_v1";
 const FOCUS_KEY = "random_notes_focus_v1";
+const WALLPAPER_KEY = "random_notes_wallpaper_v1";
+const WALLPAPER_THEME_COLORS = {
+  sky: "#c9b7c9",
+  clouds: "#9dc9e6",
+  alpine: "#8ea4bd",
+  forest: "#6f8f6a",
+  coast: "#8fc4cf",
+  night: "#2f3a63",
+  desert: "#c27a52"
+};
+// The first picker shipped three CSS gradients. Anyone who chose one keeps a
+// sensible photo instead of falling back to the original wallpaper.
+const LEGACY_WALLPAPERS = { dusk: "night", sage: "forest", peach: "desert" };
 const FOCUS_DEFAULT_SETTINGS = { focusMin: 25, breakMin: 5, goalMin: 60, sound: true };
 // Three short motifs, so the ear knows what happened without reading the
 // screen: a rising arpeggio for a sprint, a two-note knock for a break, and a
@@ -766,6 +818,10 @@ const focusModeKeep = document.getElementById("focus-mode-keep");
 const focusModeDone = document.getElementById("focus-mode-done");
 const noteFilterOptions = document.getElementById("note-filter-options");
 const noteFilterButtons = Array.from(document.querySelectorAll(".note-filter"));
+const wallpaperToggle = document.getElementById("wallpaper-toggle");
+const wallpaperMenu = document.getElementById("wallpaper-menu");
+const wallpaperButtons = Array.from(document.querySelectorAll(".wallpaper-option"));
+const wallpaperReset = document.getElementById("wallpaper-reset");
 const surfaceTabs = Array.from(document.querySelectorAll(".surface-tab"));
 const surfaces = Array.from(document.querySelectorAll("[data-surface]"));
 const desktopGrid = document.querySelector(".desktop-grid");
@@ -805,6 +861,8 @@ let focusedDate = currentDayStamp;
 let expandedCalendarDays = new Set();
 let dayPopupDate = "";
 let dayPopupReturnFocus = null;
+let wallpaperMenuOpen = false;
+let committedWallpaper = "";
 
 loadItems();
 loadFocusState();
@@ -813,6 +871,7 @@ loadIconPositions();
 restorePlannerViewState();
 taskDateInput.value = toDateInputValue(new Date());
 updateVisualViewportVars();
+applyWallpaper(readWallpaper());
 render();
 applyWindowPositions();
 applyIconPositions();
@@ -1166,6 +1225,209 @@ noteFilterButtons.forEach(button => {
   });
 });
 
+// The desktop can pick its own wallpaper from the top strip. The choice is a
+// local preference like the window positions, so it survives a reload and
+// never leaves the browser.
+function readWallpaper() {
+  let saved = "sky";
+  try {
+    saved = localStorage.getItem(WALLPAPER_KEY) || "sky";
+  } catch (error) {
+    return "sky";
+  }
+  return LEGACY_WALLPAPERS[saved] || saved;
+}
+
+// Paint the photo (and selection semantics) without persisting it yet. Arrow
+// keys, Home/End move this preview; the write and theme-color wait for commit.
+function paintWallpaper(name) {
+  const match = wallpaperButtons.find(button => button.dataset.wallpaper === name);
+  const active = match ? match.dataset.wallpaper : "sky";
+  if (active === "sky") {
+    document.body.removeAttribute("data-wallpaper");
+  } else {
+    document.body.setAttribute("data-wallpaper", active);
+  }
+  wallpaperButtons.forEach(button => {
+    const selected = button.dataset.wallpaper === active;
+    button.setAttribute("aria-checked", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  });
+  return active;
+}
+
+function getSelectedWallpaper() {
+  const selected = wallpaperButtons.find(button => button.getAttribute("aria-checked") === "true");
+  return selected ? selected.dataset.wallpaper : "sky";
+}
+
+function persistWallpaper(active) {
+  committedWallpaper = active;
+  const themeColor = document.querySelector('meta[name="theme-color"]');
+  if (themeColor) themeColor.setAttribute("content", WALLPAPER_THEME_COLORS[active] || "#c9b7c9");
+  try {
+    localStorage.setItem(WALLPAPER_KEY, active);
+  } catch (error) {
+    // The wallpaper still applies for this session when storage is unavailable.
+  }
+}
+
+function applyWallpaper(name) {
+  return persistWallpaper(paintWallpaper(name));
+}
+
+// Commit the previewed choice once, when the picker closes or a photo is
+// chosen. Closing without moving through the photos writes nothing.
+function commitWallpaper() {
+  const active = getSelectedWallpaper();
+  if (active === committedWallpaper) return false;
+  persistWallpaper(active);
+  announce(`${active.charAt(0).toUpperCase()}${active.slice(1)} wallpaper applied.`);
+  return true;
+}
+
+// The menu bar clips its own overflow, so the picker is positioned against the
+// viewport and follows the button when the page moves.
+// Keep in sync with the short-screen sheet query in styles.css.
+const WALLPAPER_SHEET_QUERY = "(max-height: 600px) and (max-width: 520px)";
+
+function positionWallpaperMenu() {
+  if (wallpaperMenu.hidden) return;
+  // The bottom sheet is placed by CSS; drop any anchored coordinates left
+  // over from a taller or wider viewport.
+  if (window.matchMedia(WALLPAPER_SHEET_QUERY).matches) {
+    wallpaperMenu.style.left = "";
+    wallpaperMenu.style.top = "";
+    return;
+  }
+  const trigger = wallpaperToggle.getBoundingClientRect();
+  const menu = wallpaperMenu.getBoundingClientRect();
+  const gutter = 12;
+  const centered = trigger.left + trigger.width / 2 - menu.width / 2;
+  const left = Math.min(Math.max(gutter, centered), window.innerWidth - menu.width - gutter);
+  let top = trigger.bottom + 8;
+  if (top + menu.height > window.innerHeight - gutter) {
+    top = Math.max(gutter, trigger.top - menu.height - 8);
+  }
+  wallpaperMenu.style.left = `${Math.round(left)}px`;
+  wallpaperMenu.style.top = `${Math.round(top)}px`;
+}
+
+function setWallpaperMenuOpen(open, { focusChoice = false, returnFocus = false } = {}) {
+  const wasOpen = wallpaperMenuOpen;
+  wallpaperMenuOpen = open;
+  wallpaperMenu.hidden = !open;
+  wallpaperToggle.setAttribute("aria-expanded", String(open));
+  if (open) {
+    positionWallpaperMenu();
+    if (focusChoice) {
+      const selected = wallpaperButtons.find(button => button.getAttribute("aria-checked") === "true") || wallpaperButtons[0];
+      if (selected) selected.focus();
+    }
+  } else {
+    // A preview only becomes the saved wallpaper when the picker closes.
+    if (wasOpen) commitWallpaper();
+    if (returnFocus) wallpaperToggle.focus();
+  }
+}
+
+wallpaperToggle.addEventListener("click", () => {
+  const open = wallpaperToggle.getAttribute("aria-expanded") === "true";
+  setWallpaperMenuOpen(!open, { focusChoice: !open });
+});
+
+// Tabbing out of the picker closes it, but tabbing between the photos and the
+// Reset button must not: Reset is a regular stop in the dialog.
+wallpaperMenu.addEventListener("focusout", event => {
+  const next = event.relatedTarget;
+  if (!next) return; // Focus left the page; the document click handler decides.
+  if (wallpaperMenu.contains(next) || wallpaperToggle.contains(next)) return;
+  setWallpaperMenuOpen(false);
+});
+
+wallpaperToggle.addEventListener("keydown", event => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  setWallpaperMenuOpen(true, { focusChoice: true });
+  if (event.key === "ArrowUp") {
+    const last = wallpaperButtons[wallpaperButtons.length - 1];
+    if (last) last.focus();
+  }
+});
+
+wallpaperMenu.addEventListener("keydown", event => {
+  const index = wallpaperButtons.indexOf(document.activeElement);
+  // The picker has exactly two tab stops: the selected photo and Reset. Drive
+  // Tab between them (and back to the toggle) so focus never falls out of the
+  // page on browsers that hand Tab to the browser UI.
+  if (event.key === "Tab") {
+    if (index === -1 && !wallpaperReset.contains(document.activeElement)) return;
+    event.preventDefault();
+    if (document.activeElement === wallpaperReset) {
+      if (event.shiftKey) {
+        const selected = wallpaperButtons.find(button => button.getAttribute("aria-checked") === "true") || wallpaperButtons[0];
+        if (selected) selected.focus();
+      } else {
+        setWallpaperMenuOpen(false, { returnFocus: true });
+      }
+    } else if (event.shiftKey) {
+      setWallpaperMenuOpen(false, { returnFocus: true });
+    } else {
+      wallpaperReset.focus();
+    }
+    return;
+  }
+  if (index === -1) return;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    setWallpaperMenuOpen(false, { returnFocus: true });
+    return;
+  }
+  let nextIndex = null;
+  if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+    nextIndex = (index + 1) % wallpaperButtons.length;
+  } else if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+    nextIndex = (index - 1 + wallpaperButtons.length) % wallpaperButtons.length;
+  } else if (event.key === "Home") {
+    nextIndex = 0;
+  } else if (event.key === "End") {
+    nextIndex = wallpaperButtons.length - 1;
+  }
+  if (nextIndex === null) return;
+  event.preventDefault();
+  const next = wallpaperButtons[nextIndex];
+  paintWallpaper(next.dataset.wallpaper);
+  next.focus();
+});
+
+wallpaperButtons.forEach(button => {
+  button.addEventListener("click", () => {
+    paintWallpaper(button.dataset.wallpaper);
+    setWallpaperMenuOpen(false, { returnFocus: true });
+  });
+});
+
+// A direct way back to the Sky photo, so "which one was the default?" never
+// needs the user to remember that Sky is the built-in one.
+wallpaperReset.addEventListener("click", () => {
+  paintWallpaper("sky");
+  setWallpaperMenuOpen(false, { returnFocus: true });
+});
+
+document.addEventListener("click", event => {
+  if (!wallpaperMenuOpen) return;
+  if (wallpaperToggle.contains(event.target) || wallpaperMenu.contains(event.target)) return;
+  setWallpaperMenuOpen(false);
+});
+
+window.addEventListener("resize", () => {
+  if (wallpaperMenuOpen) positionWallpaperMenu();
+});
+window.addEventListener("scroll", () => {
+  if (wallpaperMenuOpen) positionWallpaperMenu();
+}, { passive: true });
+
 document.addEventListener("click", event => {
   if (event.target.closest(".note-filter-menu")) return;
   if (event.target.closest(".sync-menu")) return;
@@ -1176,6 +1438,10 @@ document.addEventListener("click", event => {
 document.addEventListener("keydown", event => {
   if (isComposing(event)) return;
   if (event.key === "Escape") {
+    if (wallpaperMenuOpen) {
+      setWallpaperMenuOpen(false, { returnFocus: true });
+      return;
+    }
     if (focusDeskOpen) {
       closeFocusDesk();
       return;
@@ -1271,10 +1537,15 @@ sideOpenButtons.forEach(button => {
   });
 });
 
+// The top strip now holds the wallpaper control, so the section switcher lives
+// in the dock and the desktop shortcuts. Keep this guard for any layout that
+// still renders the tablist.
 const surfaceTablist = document.querySelector(".surface-switch");
-surfaceTablist.addEventListener("keydown", event => {
-  handleTablistKeys(event, surfaceTablist, surfaceTabs);
-});
+if (surfaceTablist) {
+  surfaceTablist.addEventListener("keydown", event => {
+    handleTablistKeys(event, surfaceTablist, surfaceTabs);
+  });
+}
 
 plannerViewTabs.addEventListener("keydown", event => {
   handleTablistKeys(event, plannerViewTabs, tabs, tab => setPlannerView(tab.dataset.view));
@@ -3275,22 +3546,16 @@ function getActiveItems() {
     .sort(compareAgendaItems);
 }
 
-function isCompletedToday(item) {
-  const stamp = Number(item.updatedAt) || Number(item.createdAt) || 0;
-  return stamp > 0 && toDateInputValue(new Date(stamp)) === toDateInputValue(new Date());
-}
-
 function getAgendaItems(tasks) {
   const today = toDateInputValue(new Date());
   return (tasks || getActiveItems()).filter(item => {
     // Today is today's work, not a history view: past events should not
-    // linger, and tasks finished on an earlier day belong to that day. What
-    // is still open (today, overdue, or undated) stays, and so does anything
-    // checked off today so the strike-through is visible until tomorrow.
+    // linger, and checked-off tasks leave the list. They stay on their day in
+    // Week, Month, and the day popup, where they can still be reopened. Every
+    // open task (today, overdue, or undated) stays.
     if (item.type === "event") return item.dueDate === today;
-    const relevantDate = !item.dueDate || item.dueDate <= today;
-    if (!relevantDate) return false;
-    return item.done ? isCompletedToday(item) : true;
+    if (item.done) return false;
+    return !item.dueDate || item.dueDate <= today;
   });
 }
 

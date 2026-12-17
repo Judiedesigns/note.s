@@ -1,0 +1,16 @@
+Wallpaper photographs from Unsplash (https://unsplash.com), used under the
+Unsplash License. They are bundled locally as 2560 x 1440 AVIF files with
+1200 x 1800 portrait crops for phones/tablets and 320 x 180 WebP thumbnails for
+the picker, so the desktop keeps working offline without a heavy install.
+
+The default "Sky" wallpaper is the desktop's original painted artwork, kept at
+the project root as bg-2.jpg (1200 x 803) with a WebP thumbnail
+(sky-classic-thumb.webp) and a 1080 x 1440 portrait crop
+(sky-portrait.avif). It is not an Unsplash photo.
+
+clouds-wide.avif  https://images.unsplash.com/photo-1513002749550-c59d786b8e6c
+alpine-wide.avif  https://images.unsplash.com/photo-1506905925346-21bda4d32df4
+forest-wide.avif  https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05
+coast-wide.avif   https://images.unsplash.com/photo-1507525428034-b723cf961d3e
+night-wide.avif   https://images.unsplash.com/photo-1519681393784-d120267933ba
+desert-wide.avif  https://images.unsplash.com/photo-1509316785289-025f5b846b35
