@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261217a">
+<link rel="stylesheet" href="styles.css?v=ui-20261218a">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -366,6 +366,12 @@
                 <button class="secondary-btn sync-toggle" id="sync-toggle" type="button" aria-expanded="false" aria-controls="sync-panel">Sync</button>
                 <section class="sync-panel" id="sync-panel" hidden>
                   <p class="sync-status" id="sync-status">Local mode</p>
+                  <section class="sync-conflicts" id="sync-conflicts" aria-labelledby="sync-conflicts-title" hidden>
+                    <h3 id="sync-conflicts-title">Resolve sync conflicts</h3>
+                    <p class="sync-conflicts-note">These items changed on this device and in the cloud since the last sync. Pick the copy to keep for each.</p>
+                    <div class="sync-conflict-list" id="sync-conflict-list" role="group" aria-label="Conflicting items"></div>
+                    <button class="secondary-btn sync-conflicts-apply" id="sync-conflicts-apply" type="button" disabled>Apply choices</button>
+                  </section>
                   <form class="sync-form" id="sync-form" aria-label="Sign in to sync">
                     <button class="secondary-btn" id="sync-signin" type="submit">Sign in with Google</button>
                     <button class="secondary-btn" id="sync-pull" type="button" hidden>Sync now</button>
@@ -388,6 +394,10 @@
                     <div>
                       <dt>Cloud</dt>
                       <dd id="sync-debug-cloud">Not checked</dd>
+                    </div>
+                    <div>
+                      <dt>Version</dt>
+                      <dd id="sync-debug-version">Not synced</dd>
                     </div>
                     <div>
                       <dt>Last sync</dt>
@@ -581,6 +591,7 @@ const ICON_POSITIONS_KEY = "random_notes_icon_positions_v1";
 const PLANNER_VIEW_KEY = "random_notes_planner_view_v1";
 const FOCUS_KEY = "random_notes_focus_v1";
 const WALLPAPER_KEY = "random_notes_wallpaper_v1";
+const SYNC_META_KEY = "random_notes_sync_meta_v1";
 const WALLPAPER_THEME_COLORS = {
   sky: "#c9b7c9",
   clouds: "#9dc9e6",
@@ -670,6 +681,13 @@ let syncCompleted = false;
 let syncLastCloudCount = null;
 let syncLastSyncAt = 0;
 let syncLastError = "";
+let syncRemoteVersion = null;
+let syncBaseItems = {};
+let syncConflicts = [];
+let syncConflictChoices = new Map();
+let syncConflictRemoteItems = [];
+let syncConflictSignature = "";
+let syncStatusMessage = "";
 const windowState = {
   planner: { open: false, minimized: false, fullscreen: false },
   notes: { open: false, minimized: false, fullscreen: false },
@@ -726,8 +744,12 @@ const backupFileInput = document.getElementById("backup-file");
 const syncDebugAccount = document.getElementById("sync-debug-account");
 const syncDebugLocal = document.getElementById("sync-debug-local");
 const syncDebugCloud = document.getElementById("sync-debug-cloud");
+const syncDebugVersion = document.getElementById("sync-debug-version");
 const syncDebugTime = document.getElementById("sync-debug-time");
 const syncDebugError = document.getElementById("sync-debug-error");
+const syncConflictPanel = document.getElementById("sync-conflicts");
+const syncConflictList = document.getElementById("sync-conflict-list");
+const syncConflictsApply = document.getElementById("sync-conflicts-apply");
 const taskList = document.getElementById("task-list");
 const calendarView = document.getElementById("calendar-view");
 const plannerPane = document.querySelector(".planner-window .main-pane");
@@ -1515,6 +1537,13 @@ syncForm.addEventListener("submit", event => {
 
 syncPullButton.addEventListener("click", () => syncCloudItems());
 syncSignOutButton.addEventListener("click", signOutOfSync);
+syncConflictList.addEventListener("change", event => {
+  const choice = event.target.closest("input[data-conflict-id]");
+  if (!choice) return;
+  syncConflictChoices.set(choice.dataset.conflictId, choice.value);
+  syncConflictsApply.disabled = !syncConflicts.every(conflict => syncConflictChoices.has(conflict.id));
+});
+syncConflictsApply.addEventListener("click", resolveSyncConflicts);
 backupExportButton.addEventListener("click", exportBackup);
 backupImportButton.addEventListener("click", () => backupFileInput.click());
 backupFileInput.addEventListener("change", importBackupFile);
@@ -1771,8 +1800,16 @@ async function initSync() {
     firebase.auth().onAuthStateChanged(user => {
       syncUser = user;
       if (!syncUser) {
+        resetSyncState();
         syncCompleted = false;
         syncLastCloudCount = null;
+        syncLastSyncAt = 0;
+        syncLastError = "";
+      } else {
+        readSyncMetaForUser();
+        clearSyncConflicts();
+        syncCompleted = false;
+        syncLastError = "";
       }
       updateSyncUi();
       if (syncUser) syncCloudItems({ silent: true });
@@ -1817,23 +1854,35 @@ function loadScript(src) {
 }
 
 function updateSyncUi(message) {
+  syncStatusMessage = message || "";
+  renderSyncUi();
+}
+
+function renderSyncUi() {
   const signedIn = Boolean(syncUser);
   const configured = syncConfigured;
-  syncStatus.textContent = message || (signedIn
-    ? `Syncing as ${syncUser.email || "signed-in user"}`
-    : configured
-      ? "Sign in to sync phone and laptop."
-      : "Local mode. Add Firebase config in index.html.");
+  const conflictCount = syncConflicts.length;
+  const message = syncStatusMessage;
+  syncStatus.textContent = message || (conflictCount
+    ? (conflictCount === 1 ? "1 sync conflict needs a choice." : `${conflictCount} sync conflicts need choices.`)
+    : signedIn
+      ? `Syncing as ${syncUser.email || "signed-in user"}`
+      : configured
+        ? "Sign in to sync phone and laptop."
+        : "Local mode. Add Firebase config in index.html.");
   syncSignInButton.hidden = signedIn;
   syncPullButton.hidden = !signedIn;
   syncSignOutButton.hidden = !signedIn;
   syncSignInButton.disabled = !configured || signedIn;
   syncPullButton.disabled = !syncReady || !signedIn || syncSaving;
   syncSignOutButton.disabled = !syncReady || !signedIn;
-  syncToggle.textContent = signedIn && syncCompleted ? "Synced" : "Sync";
+  syncToggle.textContent = conflictCount
+    ? `Resolve sync (${conflictCount})`
+    : signedIn && syncCompleted ? "Synced" : "Sync";
   syncToggle.classList.toggle("is-signed-in", signedIn);
+  syncToggle.classList.toggle("has-conflicts", conflictCount > 0);
   updateSyncDiagnostics();
-  if (message) setSyncPanelOpen(true);
+  if (message || conflictCount) setSyncPanelOpen(true);
 }
 
 function updateSyncDiagnostics() {
@@ -1843,6 +1892,7 @@ function updateSyncDiagnostics() {
   syncDebugCloud.textContent = syncLastCloudCount === null
     ? "Not checked"
     : `${syncLastCloudCount} ${syncLastCloudCount === 1 ? "item" : "items"}`;
+  syncDebugVersion.textContent = syncRemoteVersion === null ? "Not synced" : `v${syncRemoteVersion}`;
   syncDebugTime.textContent = syncLastSyncAt
     ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(syncLastSyncAt))
     : "Never";
@@ -1893,38 +1943,365 @@ async function signOutOfSync() {
   await firebase.auth().signOut();
   syncUser = null;
   syncCompleted = false;
+  resetSyncState();
   updateSyncUi();
   showToast("Signed out of sync.");
+}
+
+function readSyncMetaForUser() {
+  syncRemoteVersion = null;
+  syncBaseItems = {};
+  if (!syncUser) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SYNC_META_KEY) || "null");
+    if (saved && saved.uid === syncUser.uid) {
+      syncRemoteVersion = saved.version !== null && Number.isFinite(Number(saved.version))
+        ? Number(saved.version)
+        : null;
+      syncBaseItems = saved.base && typeof saved.base === "object" ? saved.base : {};
+    }
+  } catch (error) {
+    syncRemoteVersion = null;
+    syncBaseItems = {};
+  }
+}
+
+function saveSyncMeta() {
+  if (!syncUser) return;
+  try {
+    localStorage.setItem(SYNC_META_KEY, JSON.stringify({
+      uid: syncUser.uid,
+      version: syncRemoteVersion,
+      base: syncBaseItems
+    }));
+  } catch (error) {
+    // The baseline only fuels conflict detection; live sync still works if it
+    // cannot be stored (for example in private mode with a full quota).
+  }
+}
+
+function resetSyncState() {
+  clearTimeout(syncSaveTimer);
+  syncSaveTimer = null;
+  syncDirty = false;
+  syncRemoteVersion = null;
+  syncBaseItems = {};
+  syncConflictRemoteItems = [];
+  clearSyncConflicts();
+}
+
+function syncItemFingerprint(item) {
+  const normalized = normalizeItem(item);
+  if (!normalized) return "";
+  const payload = [
+    normalized.id,
+    normalized.type,
+    normalized.title,
+    normalized.body,
+    normalized.dueDate,
+    normalized.startTime,
+    normalized.durationMin,
+    normalized.planView,
+    normalized.done,
+    normalized.focusedMin,
+    normalized.createdAt,
+    normalized.updatedAt,
+    normalized.deletedAt
+  ].join("\u001f");
+  let hash = 2166136261;
+  for (let index = 0; index < payload.length; index += 1) {
+    hash ^= payload.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+function collectSyncFingerprints(list) {
+  const fingerprints = {};
+  (list || []).forEach(raw => {
+    const item = normalizeItem(raw);
+    if (item) fingerprints[item.id] = syncItemFingerprint(item);
+  });
+  return fingerprints;
+}
+
+function fingerprintMapsEqual(left, right) {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  return leftKeys.every(key => left[key] === right[key]);
+}
+
+function syncItemMap(list) {
+  const map = new Map();
+  (list || []).forEach(raw => {
+    const item = normalizeItem(raw);
+    if (item) map.set(item.id, item);
+  });
+  return map;
+}
+
+function sortSyncItems(list) {
+  return list.slice().sort((left, right) =>
+    Number(right.createdAt) - Number(left.createdAt) || String(left.id).localeCompare(String(right.id))
+  );
+}
+
+// Merge local and cloud items relative to the last synced baseline. When both
+// sides changed the same id to different content, keep the local copy visible
+// and report a conflict for the person to resolve instead of silently letting
+// the newer timestamp win.
+function planCloudMerge(localItems, remoteItems, baseFingerprints, choices = null) {
+  const localMap = syncItemMap(localItems);
+  const remoteMap = syncItemMap(remoteItems);
+  const base = baseFingerprints && typeof baseFingerprints === "object" ? baseFingerprints : {};
+  const ids = new Set([...Object.keys(base), ...localMap.keys(), ...remoteMap.keys()]);
+  const conflicts = [];
+  const merged = [];
+  ids.forEach(id => {
+    const local = localMap.get(id) || null;
+    const remote = remoteMap.get(id) || null;
+    const localFingerprint = local ? syncItemFingerprint(local) : "";
+    const remoteFingerprint = remote ? syncItemFingerprint(remote) : "";
+    const baseFingerprint = base[id] || "";
+    const localChanged = localFingerprint !== baseFingerprint;
+    const remoteChanged = remoteFingerprint !== baseFingerprint;
+    if (localChanged && remoteChanged && localFingerprint !== remoteFingerprint) {
+      conflicts.push({ id, local, remote });
+      const choice = choices && choices.get(id);
+      if (choice === "cloud") {
+        if (remote) merged.push(remote);
+      } else if (local) {
+        merged.push(local);
+      }
+      return;
+    }
+    if (localChanged) {
+      if (local) merged.push(local);
+      return;
+    }
+    if (remoteChanged) {
+      if (remote) merged.push(remote);
+      return;
+    }
+    const kept = local || remote;
+    if (kept) merged.push(kept);
+  });
+  return { merged: sortSyncItems(merged), conflicts };
+}
+
+function parseCloudData(data) {
+  const safe = data && typeof data === "object" ? data : {};
+  const remoteItems = Array.isArray(safe.items)
+    ? safe.items.map(normalizeItem).filter(Boolean)
+    : [];
+  return { items: remoteItems, version: Number(safe.version) || 0 };
+}
+
+function applyMergedItems(mergedItems) {
+  if (JSON.stringify(mergedItems) === JSON.stringify(items)) return false;
+  items = mergedItems;
+  saveLocalItems();
+  render();
+  return true;
+}
+
+function setSyncConflicts(conflicts) {
+  const signature = conflicts
+    .map(conflict => `${conflict.id}|${conflict.local ? syncItemFingerprint(conflict.local) : ""}|${conflict.remote ? syncItemFingerprint(conflict.remote) : ""}`)
+    .join(";");
+  if (signature !== syncConflictSignature) {
+    syncConflictSignature = signature;
+    syncConflictChoices.clear();
+  }
+  syncConflicts = conflicts;
+  renderSyncConflicts();
+}
+
+function clearSyncConflicts() {
+  syncConflictRemoteItems = [];
+  syncConflictSignature = "";
+  syncConflictChoices.clear();
+  syncConflicts = [];
+  renderSyncConflicts();
+}
+
+function describeSyncConflictItem(item) {
+  if (!item) return "Deleted";
+  const kind = item.type === "event" ? "Event" : item.type === "note" ? "Note" : "Task";
+  const edited = item.updatedAt
+    ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(item.updatedAt))
+    : "";
+  return `${item.title || "Untitled"} · ${kind}${edited ? ` · edited ${edited}` : ""}`;
+}
+
+function renderSyncConflicts() {
+  syncConflictPanel.hidden = syncConflicts.length === 0;
+  if (!syncConflicts.length) {
+    syncConflictList.innerHTML = "";
+    syncConflictsApply.textContent = "Apply choices";
+    syncConflictsApply.disabled = true;
+    return;
+  }
+  syncConflictList.innerHTML = syncConflicts.map((conflict, index) => {
+    const title = (conflict.local && conflict.local.title) || (conflict.remote && conflict.remote.title) || "Deleted item";
+    const selected = syncConflictChoices.get(conflict.id) || "";
+    const groupName = `sync-conflict-${index}-${String(conflict.id).replace(/[^a-zA-Z0-9_-]/g, "")}`;
+    return `<article class="sync-conflict" data-conflict-id="${escapeHtml(conflict.id)}">
+      <p class="sync-conflict-heading">${escapeHtml(title)}</p>
+      <div class="sync-conflict-options" role="radiogroup" aria-label="Copy to keep for ${escapeHtml(title)}">
+        <label class="sync-conflict-option">
+          <input type="radio" name="${escapeHtml(groupName)}" value="local" data-conflict-id="${escapeHtml(conflict.id)}"${selected === "local" ? " checked" : ""}>
+          <span class="sync-conflict-copy"><strong>This device</strong><span>${escapeHtml(describeSyncConflictItem(conflict.local))}</span></span>
+        </label>
+        <label class="sync-conflict-option">
+          <input type="radio" name="${escapeHtml(groupName)}" value="cloud" data-conflict-id="${escapeHtml(conflict.id)}"${selected === "cloud" ? " checked" : ""}>
+          <span class="sync-conflict-copy"><strong>Cloud</strong><span>${escapeHtml(describeSyncConflictItem(conflict.remote))}</span></span>
+        </label>
+      </div>
+    </article>`;
+  }).join("");
+  syncConflictsApply.textContent = syncConflicts.length === 1 ? "Apply choice" : "Apply choices";
+  syncConflictsApply.disabled = !syncConflicts.every(conflict => syncConflictChoices.has(conflict.id));
+}
+
+function scheduleCloudPush(delay = 500) {
+  clearTimeout(syncSaveTimer);
+  syncSaveTimer = setTimeout(() => pushCloudItems({ silent: true }), delay);
 }
 
 function queueCloudSave() {
   if (!syncReady || !syncUser || !syncDb) return;
   syncDirty = true;
-  clearTimeout(syncSaveTimer);
-  syncSaveTimer = setTimeout(() => pushCloudItems({ silent: true }), 500);
+  if (syncConflicts.length) {
+    // Refresh the conflict picker against the edited local items. The edit
+    // may change the local copy shown, settle the disagreement entirely, or
+    // belong to an unrelated item; keep choices keyed by conflict signature.
+    const plan = planCloudMerge(items, syncConflictRemoteItems, syncBaseItems);
+    if (plan.conflicts.length) {
+      setSyncConflicts(plan.conflicts);
+      updateSyncUi(plan.conflicts.length === 1 ? "1 sync conflict needs a choice." : `${plan.conflicts.length} sync conflicts need choices.`);
+      return;
+    }
+    clearSyncConflicts();
+    updateSyncUi();
+    scheduleCloudPush();
+    return;
+  }
+  scheduleCloudPush();
+}
+
+// The server owns the version counter: a write only commits when the version
+// read by this device still matches the latest document, so a stale client
+// cannot overwrite another device's changes.
+async function commitCloudItems(nextItems, expectedVersion) {
+  const ref = getUserSyncRef();
+  return syncDb.runTransaction(async transaction => {
+    const snapshot = await transaction.get(ref);
+    const data = snapshot.exists ? (snapshot.data() || {}) : {};
+    const currentVersion = Number(data.version) || 0;
+    if (currentVersion !== expectedVersion) {
+      return { conflict: true, data };
+    }
+    const nextVersion = expectedVersion + 1;
+    transaction.set(ref, {
+      items: nextItems,
+      version: nextVersion,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      ownerEmail: (syncUser && syncUser.email) || ""
+    }, { merge: true });
+    return { conflict: false, version: nextVersion };
+  });
+}
+
+// Reconcile local and remote state at a known server version: merge clean
+// changes, surface real conflicts, or push a new version when local data is
+// ahead. Assumes the caller already owns the syncSaving lock.
+async function reconcileCloudSnapshot(remoteItems, remoteVersion, { silent = false, attempts = 0 } = {}) {
+  const plan = planCloudMerge(items, remoteItems, syncBaseItems);
+  applyMergedItems(plan.merged);
+  syncRemoteVersion = remoteVersion;
+  syncLastCloudCount = countVisibleStoredItems(remoteItems);
+  if (plan.conflicts.length) {
+    syncConflictRemoteItems = remoteItems;
+    setSyncConflicts(plan.conflicts);
+    syncLastError = "";
+    updateSyncUi(plan.conflicts.length === 1 ? "1 sync conflict needs a choice." : `${plan.conflicts.length} sync conflicts need choices.`);
+    if (!silent) showToast("Sync conflict: choose a copy.");
+    return "conflict";
+  }
+  // A pull can settle an earlier conflict (for example when the other device
+  // restores the cloud copy). Do not leave the old picker on screen.
+  if (syncConflicts.length || syncConflictRemoteItems.length) clearSyncConflicts();
+  const mergedFingerprints = collectSyncFingerprints(plan.merged);
+  const remoteFingerprints = collectSyncFingerprints(remoteItems);
+  if (fingerprintMapsEqual(mergedFingerprints, remoteFingerprints)) {
+    syncBaseItems = mergedFingerprints;
+    syncCompleted = true;
+    syncLastSyncAt = Date.now();
+    syncLastError = "";
+    saveSyncMeta();
+    updateSyncUi();
+    if (!silent) showToast("Already up to date.");
+    return "clean";
+  }
+  if (attempts >= 3) throw new Error("Cloud changed repeatedly during sync.");
+  const result = await commitCloudItems(plan.merged, remoteVersion);
+  if (result.conflict) {
+    const latest = parseCloudData(result.data);
+    return reconcileCloudSnapshot(latest.items, latest.version, { silent, attempts: attempts + 1 });
+  }
+  syncRemoteVersion = result.version;
+  syncBaseItems = mergedFingerprints;
+  syncCompleted = true;
+  syncLastCloudCount = countVisibleStoredItems(plan.merged);
+  syncLastSyncAt = Date.now();
+  syncLastError = "";
+  saveSyncMeta();
+  updateSyncUi();
+  if (!silent) showToast("Synced.");
+  return "synced";
 }
 
 async function pushCloudItems({ silent = false } = {}) {
   if (!syncReady || !syncUser || !syncDb) return;
+  if (syncConflicts.length) {
+    updateSyncUi(syncConflicts.length === 1 ? "1 sync conflict needs a choice." : `${syncConflicts.length} sync conflicts need choices.`);
+    return;
+  }
+  if (syncRemoteVersion === null) {
+    await syncCloudItems({ silent });
+    return;
+  }
   if (syncSaving) {
     // A change arrived while the previous write was in flight. Remember it and
     // push again when the current write finishes instead of dropping it.
     syncDirty = true;
     return;
   }
+  const outgoing = items.slice();
+  const outgoingFingerprints = collectSyncFingerprints(outgoing);
+  if (fingerprintMapsEqual(outgoingFingerprints, syncBaseItems)) {
+    updateSyncUi();
+    return;
+  }
   syncSaving = true;
   syncDirty = false;
   updateSyncUi("Syncing...");
   try {
-    await getUserSyncRef().set({
-      items,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-      ownerEmail: syncUser.email || ""
-    }, { merge: true });
+    const result = await commitCloudItems(outgoing, syncRemoteVersion);
+    if (result.conflict) {
+      const latest = parseCloudData(result.data);
+      await reconcileCloudSnapshot(latest.items, latest.version, { silent });
+      return;
+    }
+    syncRemoteVersion = result.version;
+    syncBaseItems = outgoingFingerprints;
     syncCompleted = true;
-    syncLastCloudCount = countVisibleStoredItems(items);
+    syncLastCloudCount = countVisibleStoredItems(outgoing);
     syncLastSyncAt = Date.now();
     syncLastError = "";
+    saveSyncMeta();
     updateSyncUi();
     if (!silent) showToast("Synced.");
   } catch (error) {
@@ -1935,40 +2312,96 @@ async function pushCloudItems({ silent = false } = {}) {
     if (!silent) showToast("Sync failed.");
   } finally {
     syncSaving = false;
-    if (syncDirty && syncReady && syncUser && syncDb) {
-      clearTimeout(syncSaveTimer);
-      syncSaveTimer = setTimeout(() => pushCloudItems({ silent: true }), 0);
+    renderSyncUi();
+    if (syncDirty && !syncConflicts.length && syncReady && syncUser && syncDb) {
+      scheduleCloudPush(0);
     }
   }
 }
 
 async function syncCloudItems({ silent = false } = {}) {
   if (!syncReady || !syncUser || !syncDb) return;
+  if (syncSaving) {
+    syncDirty = true;
+    return;
+  }
+  syncSaving = true;
+  syncDirty = false;
   updateSyncUi("Syncing notes...");
   try {
     const snapshot = await getUserSyncRef().get();
-    const data = snapshot.exists ? snapshot.data() : {};
-    const cloudItems = Array.isArray(data && data.items)
-      ? data.items.map(normalizeItem).filter(Boolean)
-      : [];
-    syncLastCloudCount = countVisibleStoredItems(cloudItems);
-    const merged = mergeItems(items, cloudItems);
-    const changed = JSON.stringify(merged) !== JSON.stringify(items);
-    items = merged;
-    saveLocalItems();
-    render();
-    await pushCloudItems({ silent: true });
-    syncCompleted = true;
-    syncLastSyncAt = Date.now();
-    syncLastError = "";
-    updateSyncUi();
-    if (!silent) showToast(changed ? "Synced latest notes." : "Already up to date.");
+    const cloud = parseCloudData(snapshot.exists ? snapshot.data() : {});
+    await reconcileCloudSnapshot(cloud.items, cloud.version, { silent });
   } catch (error) {
     syncCompleted = false;
     syncLastError = getSyncErrorMessage(error, "Could not read from Firebase.");
     console.error("Firebase cloud sync failed:", error);
     updateSyncUi("Cloud sync failed. Local copy kept.");
     if (!silent) showToast("Sync failed.");
+  } finally {
+    syncSaving = false;
+    renderSyncUi();
+    if (syncDirty && !syncConflicts.length && syncReady && syncUser && syncDb) {
+      scheduleCloudPush(0);
+    }
+  }
+}
+
+async function resolveSyncConflicts() {
+  if (!syncReady || !syncUser || !syncDb || !syncConflicts.length) return;
+  if (syncConflicts.some(conflict => !syncConflictChoices.has(conflict.id))) {
+    syncConflictsApply.disabled = true;
+    updateSyncUi("Choose a copy for every conflict.");
+    return;
+  }
+  if (syncSaving) {
+    syncDirty = true;
+    return;
+  }
+  if (syncRemoteVersion === null) return;
+  const choices = new Map(syncConflictChoices);
+  const remoteItems = syncConflictRemoteItems.slice();
+  syncSaving = true;
+  syncDirty = false;
+  updateSyncUi("Applying sync choices...");
+  try {
+    const plan = planCloudMerge(items, remoteItems, syncBaseItems, choices);
+    if (plan.conflicts.some(conflict => !choices.has(conflict.id))) {
+      syncConflictRemoteItems = remoteItems;
+      setSyncConflicts(plan.conflicts);
+      updateSyncUi("Sync changed again. Choose a copy for the new conflicts.");
+      return;
+    }
+    applyMergedItems(plan.merged);
+    const result = await commitCloudItems(plan.merged, syncRemoteVersion);
+    if (result.conflict) {
+      const latest = parseCloudData(result.data);
+      clearSyncConflicts();
+      await reconcileCloudSnapshot(latest.items, latest.version, { silent: true });
+      return;
+    }
+    clearSyncConflicts();
+    syncRemoteVersion = result.version;
+    syncBaseItems = collectSyncFingerprints(plan.merged);
+    syncCompleted = true;
+    syncLastCloudCount = countVisibleStoredItems(plan.merged);
+    syncLastSyncAt = Date.now();
+    syncLastError = "";
+    saveSyncMeta();
+    updateSyncUi();
+    showToast("Sync conflicts resolved.");
+  } catch (error) {
+    syncCompleted = false;
+    syncLastError = getSyncErrorMessage(error, "Could not apply sync choices.");
+    console.error("Firebase conflict resolution failed:", error);
+    updateSyncUi("Could not apply sync choices. Local copy kept.");
+    showToast("Sync failed.");
+  } finally {
+    syncSaving = false;
+    renderSyncUi();
+    if (syncDirty && !syncConflicts.length && syncReady && syncUser && syncDb) {
+      scheduleCloudPush(0);
+    }
   }
 }
 

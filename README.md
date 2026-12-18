@@ -60,10 +60,13 @@ Everything is saved in `localStorage` first, so it still works in the same brows
 - Persistent desktop icon and window positions and sizes
 - Offscreen window recovery
 - Responsive desktop, tablet, and mobile layout, including 200% zoom and forced-colors modes
+- On touch screens, the traffic lights keep the same 12px glossy dots but grow to 44px hit targets in a 44px title bar; desktop pointer devices keep the compact 20px targets, and the day-panel and full-note close buttons use the same touch sizing
 - Document language follows the browser locale used for dates
 - Backward-compatible loading for older saved note/todo entries, with malformed dates repaired or treated as undated
 - JSON backup export and non-destructive backup import
 - Local-first storage with optional Firebase Google account sync
+- Versioned Firebase sync: every cloud write runs in a transaction and commits only if the server's document version still matches the version this device last saw, so a stale device cannot overwrite newer changes
+- Conflict picker when this device and the cloud both change the same item: **Resolve sync (N)** lists both copies as **This device** and **Cloud**, and the apply button (**Apply choice** / **Apply choices**) stays disabled until every conflict has a choice
 
 ## Optional phone/laptop sync
 
@@ -101,7 +104,18 @@ const FIREBASE_CONFIG = {
 7. Host this folder somewhere your phone can open it.
 8. Open Notes, sign in with Google, then sign in with the same Google account on your phone.
 
-The app stores each account separately at `users/{uid}/planner/state`. The app merges local and cloud items on sign-in. After that, task and note changes save locally first and then sync to Firestore.
+The app stores each account separately at `users/{uid}/planner/state` as `{ items, version, updatedAt, ownerEmail }`. Task and note changes save locally first and then sync to Firestore.
+
+Every cloud write runs in a Firestore transaction against the server's current document. `version` is a monotonic counter: a device commits only when the version it last saw is still current, and a successful commit writes `version + 1`. If another device committed first, the app reconciles against the latest snapshot and retries, so an out-of-date device cannot overwrite newer changes.
+
+Each device keeps its last-synced item fingerprints in `localStorage` under `random_notes_sync_meta_v1`. On sign-in, **Sync now**, or after a local edit, local and cloud items are merged relative to that baseline:
+
+- If only one side changed an item (including deleting it), that side wins.
+- If both sides changed the same item and the copies differ, the item becomes a conflict in the **Sync** panel. Pick **This device** or **Cloud** for each conflict; the apply button (**Apply choice** for one conflict, **Apply choices** for several) stays disabled until every conflict has a choice, then applies all choices and commits one new cloud version.
+- While conflicts are open, the menu-bar control reads **Resolve sync (N)**, and sync diagnostics show the cloud **Version**. Cloud documents created before versioning are treated as version 0 and upgraded on the next commit.
+- Local edits while conflicts are open refresh the picker's **This device** copy (and settle it if the copies match); a pull that settles a conflict clears the picker.
+
+Local-only use is unchanged when Firebase is not configured or the browser is offline.
 
 ## Preview
 

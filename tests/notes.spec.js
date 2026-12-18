@@ -2991,3 +2991,338 @@ test("document language follows the browser and full-form Enter is IME-safe", as
   expect(prevented).toBe(true);
   await expect(page.locator("#task-list").getByText("にほん")).toHaveCount(0);
 });
+
+test("traffic lights keep desktop hits small and grow to 44px on touch", async ({ page }) => {
+  await openPlannerSurface(page);
+  const controls = page.locator(".planner-window .window-controls .window-control");
+  await expect(controls).toHaveCount(3);
+  const coarse = await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches);
+  const boxes = await controls.evaluateAll(elements => elements.map(element => {
+    const rect = element.getBoundingClientRect();
+    const style = getComputedStyle(element);
+    const borderX = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    const borderY = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    return {
+      width: rect.width,
+      height: rect.height,
+      visibleWidth: rect.width - borderX,
+      visibleHeight: rect.height - borderY,
+      clip: style.backgroundClip
+    };
+  }));
+  for (const box of boxes) {
+    // The painted dot stays 12x12 in both layouts; only the transparent hit
+    // box changes size.
+    expect(box.visibleWidth).toBeCloseTo(12, 0);
+    expect(box.visibleHeight).toBeCloseTo(12, 0);
+    expect(box.clip).toBe("padding-box");
+    if (coarse) {
+      expect(box.width).toBeCloseTo(44, 0);
+      expect(box.height).toBeCloseTo(44, 0);
+    } else {
+      expect(box.width).toBeCloseTo(20, 0);
+      expect(box.height).toBeCloseTo(20, 0);
+    }
+  }
+
+  await page.locator(".planner-window .close-control").click();
+  await expect(page.getByLabel("Planner app")).toBeHidden();
+});
+
+async function installFakeFirebase(page, initialCloud) {
+  await page.addInitScript(cloud => {
+    const STORAGE = "__fake_cloud_state_v1";
+    let state = null;
+    try {
+      state = JSON.parse(sessionStorage.getItem(STORAGE) || "null");
+    } catch (error) {
+      state = null;
+    }
+    if (!state) {
+      state = {
+        exists: Boolean(cloud && cloud.exists),
+        data: cloud && cloud.data ? cloud.data : {}
+      };
+    }
+    const persist = () => {
+      try { sessionStorage.setItem(STORAGE, JSON.stringify(state)); } catch (error) {}
+    };
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const snapshot = () => ({
+      exists: state.exists,
+      data: () => clone(state.exists ? state.data : {})
+    });
+    const applyWrite = (data, options) => {
+      const incoming = clone(data);
+      state.data = options && options.merge
+        ? { ...(state.exists ? state.data : {}), ...incoming }
+        : incoming;
+      state.exists = true;
+      persist();
+    };
+    const makeRef = () => ({
+      get: async () => snapshot(),
+      set: async (data, options) => applyWrite(data, options)
+    });
+    const db = {
+      collection() {
+        return {
+          doc() {
+            return {
+              collection() {
+                return { doc() { return makeRef(); } };
+              }
+            };
+          }
+        };
+      },
+      async runTransaction(update) {
+        let pending = null;
+        const transaction = {
+          get: async () => snapshot(),
+          set: (ref, data, options) => { pending = { data, options }; }
+        };
+        const result = await update(transaction);
+        if (pending) applyWrite(pending.data, pending.options);
+        return result;
+      }
+    };
+
+    let listener = null;
+    let currentUser = null;
+    const authApi = {
+      onAuthStateChanged(callback) { listener = callback; },
+      async signInWithPopup() {
+        currentUser = { uid: "test-uid", email: "tester@example.com" };
+        if (listener) listener(currentUser);
+        return { user: currentUser };
+      },
+      async signOut() {
+        currentUser = null;
+        if (listener) listener(null);
+      }
+    };
+    authApi.GoogleAuthProvider = function GoogleAuthProvider() {
+      this.setCustomParameters = () => {};
+    };
+
+    const firebase = {
+      apps: [],
+      initializeApp() {},
+      auth() { return authApi; },
+      firestore() { return db; }
+    };
+    firebase.auth.GoogleAuthProvider = authApi.GoogleAuthProvider;
+    firebase.firestore.FieldValue = {
+      serverTimestamp: () => ({ __serverTimestamp: true })
+    };
+
+    window.firebase = firebase;
+    window.__fakeCloud = {
+      get: () => clone({ exists: state.exists, data: state.data }),
+      set: next => {
+        state.exists = true;
+        state.data = clone(next);
+        persist();
+      }
+    };
+  }, initialCloud);
+}
+
+test("sync commits with a server version and shows a conflict picker when both sides change", async ({ page }) => {
+  const today = todayValue();
+  const baseItem = {
+    id: "shared-task",
+    type: "task",
+    title: "Original title",
+    body: "",
+    dueDate: today,
+    startTime: "",
+    durationMin: 0,
+    planView: "today",
+    done: false,
+    focusedMin: 0,
+    createdAt: 1000,
+    updatedAt: 2000,
+    deletedAt: 0
+  };
+  await page.evaluate(({ today, baseItem }) => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([
+      { ...baseItem, dueDate: today }
+    ]));
+  }, { today, baseItem });
+  await installFakeFirebase(page, {
+    exists: true,
+    data: { items: [baseItem], version: 1 }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openNotesSurface(page);
+
+  await page.locator("#sync-toggle").click();
+  await page.locator("#sync-signin").click();
+  await expect(page.locator("#sync-debug-account")).toHaveText("tester@example.com");
+  await expect(page.locator("#sync-debug-version")).toHaveText("v1");
+
+  // Another device edits the cloud copy, while this device edits its local
+  // copy before syncing again.
+  await page.evaluate(({ baseItem, today }) => {
+    window.__fakeCloud.set({
+      items: [{ ...baseItem, dueDate: today, title: "Cloud title", updatedAt: 4000 }],
+      version: 2
+    });
+  }, { baseItem, today });
+
+  await openPlannerSurface(page);
+  await page.getByRole("button", { name: "Edit task" }).click();
+  await page.getByRole("textbox", { name: "Task", exact: true }).fill("Local title");
+  await page.getByRole("button", { name: "Update Task" }).click();
+  await expect(page.getByLabel("Saved tasks").getByText("Local title")).toBeVisible();
+
+  await expect.poll(() => page.locator("#sync-conflicts").getAttribute("hidden")).toBeNull();
+  await openNotesSurface(page);
+  if (await page.locator("#sync-panel").isHidden()) await page.locator("#sync-toggle").click();
+  await expect(page.locator("#sync-conflicts")).toBeVisible();
+  await expect(page.locator("#sync-conflict-list")).toContainText("Local title");
+  await expect(page.locator("#sync-conflict-list")).toContainText("Cloud title");
+  await expect(page.locator("#sync-conflicts-apply")).toBeDisabled();
+
+  await page.locator('#sync-conflict-list input[type="radio"][value="cloud"]').check();
+  await expect(page.locator("#sync-conflicts-apply")).toBeEnabled();
+  await page.locator("#sync-conflicts-apply").click();
+
+  await expect(page.locator("#sync-conflicts")).toBeHidden();
+  await expect(page.locator("#sync-debug-version")).toHaveText("v3");
+  await openPlannerSurface(page);
+  await expect(page.getByLabel("Saved tasks").getByText("Cloud title")).toBeVisible();
+  const cloud = await page.evaluate(() => window.__fakeCloud.get());
+  expect(cloud.data.version).toBe(3);
+  expect(cloud.data.items.find(item => item.id === "shared-task").title).toBe("Cloud title");
+});
+
+test("sync bumps the cloud version on local saves and pulls remote additions", async ({ page }) => {
+  const today = todayValue();
+  await installFakeFirebase(page, {
+    exists: true,
+    data: { items: [], version: 0 }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openNotesSurface(page);
+
+  await page.locator("#sync-toggle").click();
+  await page.locator("#sync-signin").click();
+  await expect(page.locator("#sync-debug-version")).toHaveText("v0");
+
+  await openPlannerSurface(page);
+  await page.locator("#task-quick-input").fill("Phone task");
+  await page.locator("#task-quick-input").press("Enter");
+  await expect.poll(async () => {
+    const cloud = await page.evaluate(() => window.__fakeCloud.get());
+    return cloud.data.version;
+  }).toBe(1);
+  const afterAdd = await page.evaluate(() => window.__fakeCloud.get());
+  expect(afterAdd.data.items.some(item => item.title === "Phone task")).toBe(true);
+
+  await page.evaluate(({ today }) => {
+    const cloud = window.__fakeCloud.get();
+    window.__fakeCloud.set({
+      items: [
+        ...cloud.data.items,
+        {
+          id: "remote-task",
+          type: "task",
+          title: "Laptop task",
+          body: "",
+          dueDate: today,
+          startTime: "",
+          durationMin: 0,
+          planView: "today",
+          done: false,
+          focusedMin: 0,
+          createdAt: 5000,
+          updatedAt: 5000,
+          deletedAt: 0
+        }
+      ],
+      version: 2
+    });
+  }, { today });
+
+  await openNotesSurface(page);
+  if (await page.locator("#sync-panel").isHidden()) await page.locator("#sync-toggle").click();
+  await page.locator("#sync-pull").click();
+  await expect(page.locator("#sync-debug-version")).toHaveText("v2");
+  await expect(page.locator("#sync-debug-cloud")).toHaveText("2 items");
+
+  await openPlannerSurface(page);
+  await expect(page.getByLabel("Saved tasks").getByText("Laptop task")).toBeVisible();
+  const cloud = await page.evaluate(() => window.__fakeCloud.get());
+  expect(cloud.data.version).toBe(2);
+});
+
+test("editing a conflicting item refreshes the picker and resolving with this device commits it", async ({ page }) => {
+  const today = todayValue();
+  const baseItem = {
+    id: "shared-task",
+    type: "task",
+    title: "Original title",
+    body: "",
+    dueDate: today,
+    startTime: "",
+    durationMin: 0,
+    planView: "today",
+    done: false,
+    focusedMin: 0,
+    createdAt: 1000,
+    updatedAt: 2000,
+    deletedAt: 0
+  };
+  await page.evaluate(({ baseItem }) => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([baseItem]));
+  }, { baseItem });
+  await installFakeFirebase(page, {
+    exists: true,
+    data: { items: [baseItem], version: 1 }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openNotesSurface(page);
+  await page.locator("#sync-toggle").click();
+  await page.locator("#sync-signin").click();
+  await expect(page.locator("#sync-debug-version")).toHaveText("v1");
+
+  await page.evaluate(({ baseItem }) => {
+    window.__fakeCloud.set({
+      items: [{ ...baseItem, title: "Cloud title", updatedAt: 4000 }],
+      version: 2
+    });
+  }, { baseItem });
+  await openPlannerSurface(page);
+  await page.getByRole("button", { name: "Edit task" }).click();
+  await page.getByRole("textbox", { name: "Task", exact: true }).fill("Local title");
+  await page.getByRole("button", { name: "Update Task" }).click();
+  await expect.poll(() => page.locator("#sync-conflicts").getAttribute("hidden")).toBeNull();
+  await expect(page.locator("#sync-conflict-list")).toContainText("Local title");
+
+  // Editing the local copy while the conflict is open refreshes the copy the
+  // picker offers for This device instead of leaving the old snapshot there.
+  await page.getByRole("button", { name: "Edit task" }).click();
+  await page.getByRole("textbox", { name: "Task", exact: true }).fill("Edited local title");
+  await page.getByRole("button", { name: "Update Task" }).click();
+  await expect.poll(() => page.locator("#sync-conflicts").getAttribute("hidden")).toBeNull();
+  await openNotesSurface(page);
+  if (await page.locator("#sync-panel").isHidden()) await page.locator("#sync-toggle").click();
+  await expect(page.locator("#sync-conflicts")).toBeVisible();
+  await expect(page.locator("#sync-conflict-list")).toContainText("Edited local title");
+  await expect(page.locator("#sync-conflicts-apply")).toBeDisabled();
+
+  await page.locator('#sync-conflict-list input[type="radio"][value="local"]').check();
+  await expect(page.locator("#sync-conflicts-apply")).toBeEnabled();
+  await page.locator("#sync-conflicts-apply").click();
+  await expect(page.locator("#sync-conflicts")).toBeHidden();
+  await expect(page.locator("#sync-toggle")).toHaveText("Synced");
+
+  const cloud = await page.evaluate(() => window.__fakeCloud.get());
+  expect(cloud.data.version).toBe(3);
+  expect(cloud.data.items.find(item => item.id === "shared-task").title).toBe("Edited local title");
+  await openPlannerSurface(page);
+  await expect(page.getByLabel("Saved tasks").getByText("Edited local title")).toBeVisible();
+});
