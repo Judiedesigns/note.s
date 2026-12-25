@@ -99,7 +99,7 @@ test("planner UI fits the viewport", async ({ page }) => {
   await expect(page.getByPlaceholder("Add a task", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(page.getByPlaceholder("Add a task for today")).toHaveCount(0);
-  await expect(page.getByLabel("Focus timer")).toHaveCount(0);
+  await expect(page.getByLabel("Focus timer", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Export today's tasks and events to calendar" })).toBeVisible();
 
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
@@ -480,32 +480,26 @@ test("phone shell stays compact and the week strip opens on today", async ({ pag
   expect(layout.todayInView).toBe(true);
 });
 
-test("focus starts from the sidebar desk and the dock only shows a live session", async ({ page }) => {
+test("focus starts from the idle dock and the sidebar has no Focus row", async ({ page }) => {
   await openPlannerSurface(page);
   const dock = page.locator("#focus-dock");
-  const row = page.locator("#focus-row");
   const desk = page.locator("#focus-desk");
-  // Wide windows keep Focus in the sidebar, so the idle dock is not a second
-  // start button. Phones lose the sidebar, so the dock remains their entry.
-  const wide = page.viewportSize().width > 780;
+
+  // The sidebar no longer carries the timer; the dock is the entry at every width.
+  await expect(page.locator("#focus-row")).toHaveCount(0);
+  await expect(page.locator(".planner-sidebar").getByRole("button", { name: "Focus" })).toHaveCount(0);
 
   // No task, no minutes: an inert timer would only add chrome anywhere.
   await expect(dock).toBeHidden();
-  await expect(page.locator("#focus-row-state")).toHaveText("Off");
 
   await page.locator("#task-quick-input").fill("Draft Q4 report");
   await page.locator("#task-quick-input").press("Enter");
   await page.locator("#task-quick-input").fill("Reply to Anita about the deck");
   await page.locator("#task-quick-input").press("Enter");
 
-  if (wide) {
-    await expect(row).toBeVisible();
-    await expect(dock).toBeHidden();
-    await row.click();
-  } else {
-    await expect(dock).toBeVisible();
-    await page.locator("#focus-start").click();
-  }
+  // Once a task exists the idle dock is the visible way into the desk.
+  await expect(dock).toBeVisible();
+  await page.locator("#focus-start").click();
 
   // The desk returns: task choice, sprint length, then an explicit start.
   await expect(desk).toBeVisible();
@@ -522,7 +516,10 @@ test("focus starts from the sidebar desk and the dock only shows a live session"
   await expect(page.locator("#focus-task")).toContainText("Reply to Anita about the deck");
   await expect(page.locator("#focus-time")).toHaveText("15:00");
   await expect(dock).toBeVisible();
-  await expect(page.locator("#focus-row-state")).toHaveText(/^\d+:\d{2}$/);
+  await expect(dock).not.toHaveClass(/is-idle/);
+  await expect(page.locator("#focus-pill")).toBeVisible();
+  await expect(page.locator("#focus-pill-time")).toHaveText(/^\d{2}:\d{2}$/);
+  await expect(page.locator("#focus-pill-label")).toHaveText("Reply to Anita about the deck");
 });
 
 test("the focus desk is dismissible without starting anything", async ({ page }) => {
@@ -535,25 +532,34 @@ test("the focus desk is dismissible without starting anything", async ({ page })
   await openPlannerSurface(page);
 
   const desk = page.locator("#focus-desk");
-  const row = page.locator("#focus-row");
-  const wide = page.viewportSize().width > 780;
-  const openDesk = async () => {
-    if (wide) await row.click();
-    else await page.locator("#focus-start").click();
-    await expect(desk).toBeVisible();
-  };
+  const start = page.locator("#focus-start");
+  const pill = page.locator("#focus-pill");
 
-  await openDesk();
+  await start.click();
+  await expect(desk).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(desk).toBeHidden();
-  if (wide) await expect(row).toBeFocused();
+  await expect(start).toBeFocused();
 
-  await openDesk();
+  // The idle Focus pill in the Planner title bar opens the same desk, and
+  // Escape returns focus to it.
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveAttribute("aria-label", "Start a focus sprint");
+  await pill.click();
+  await expect(desk).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(desk).toBeHidden();
+  await expect(pill).toBeFocused();
+
+  await start.click();
+  await expect(desk).toBeVisible();
   await page.locator("#view-title").click();
   await expect(desk).toBeHidden();
 
-  // Nothing started behind the panel.
-  await expect(page.locator("#focus-pill")).toBeHidden();
+  // Nothing started behind the panel: the pill is still the idle "Focus".
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveClass(/is-idle/);
+  await expect(page.locator("#focus-pill-label")).toHaveText("Focus");
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
 });
 
@@ -575,15 +581,15 @@ test("focus starts from a task and never starts on its own", async ({ page }) =>
   const cardA = page.locator("#task-list .task-card", { hasText: "Draft Q4 report" });
   const cardB = page.locator("#task-list .task-card", { hasText: "Reply to Anita about the deck" });
 
-  // Wide windows hide the idle dock; the sidebar row carries the state. The
-  // dock itself is still populated, ready for the moment a sprint starts.
-  if (page.viewportSize().width > 780) await expect(dock).toBeHidden();
-  else await expect(dock).toBeVisible();
+  // The idle dock is the entry on every viewport, ready with the first task.
+  await expect(dock).toBeVisible();
   // Nothing starts by itself: the dock just names the agenda's first open task.
   await expect(start).toBeEnabled();
   await expect(page.locator("#focus-task")).toContainText("Up next: Draft Q4 report");
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
-  await expect(pill).toBeHidden();
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveClass(/is-idle/);
+  await expect(page.locator("#focus-pill-label")).toHaveText("Focus");
   await expect(page.locator(".focus-queue")).toHaveCount(0);
 
   // A card action starts that specific task, not the up-next one.
@@ -593,8 +599,8 @@ test("focus starts from a task and never starts on its own", async ({ page }) =>
   await expect(page.locator("#focus-pause")).toBeVisible();
   await expect(page.locator("#focus-pause")).toHaveText("Pause");
   await expect(pill).toBeVisible();
-  await expect(page.locator("#focus-pill-label")).toHaveText("Focus");
-  await expect(page.locator("#focus-row-state")).toHaveText(/^\d+:\d{2}$/);
+  await expect(page.locator("#focus-pill-label")).toHaveText("Reply to Anita about the deck");
+  await expect(page.locator("#focus-pill-time")).toHaveText(/^\d{2}:\d{2}$/);
   await expect(cardA.getByRole("button", { name: "Switch focus to Draft Q4 report" })).toBeVisible();
 
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("random_notes_focus_v1")));
@@ -602,7 +608,8 @@ test("focus starts from a task and never starts on its own", async ({ page }) =>
 
   await page.locator("#focus-pause").click();
   await expect(page.locator("#focus-pause")).toHaveText("Resume");
-  await expect(page.locator("#focus-row-state")).toHaveText("Paused");
+  await expect(pill).toBeVisible();
+  await expect(page.locator("#focus-pill-label")).toHaveText("Reply to Anita about the deck");
   await page.locator("#focus-pause").click();
   await expect(page.locator("#focus-pause")).toHaveText("Pause");
 
@@ -618,7 +625,11 @@ test("focus starts from a task and never starts on its own", async ({ page }) =>
   await expect(page.locator("#focus-offer")).toBeVisible();
   await page.locator("#focus-offer-done").click();
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
-  await expect(pill).toBeHidden();
+  await expect(dock).toBeVisible();
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveClass(/is-idle/);
+  await expect(pill).toHaveAttribute("aria-label", "Start a focus sprint");
+  await expect(page.locator("#focus-pill-label")).toHaveText("Focus");
 });
 
 // The running dock is a dial, not a stacked card: phase, transport, and gear
@@ -886,7 +897,9 @@ test("focus sprint logs minutes and asks what to do next", async ({ page }) => {
 
   await page.locator("#focus-offer-done").click();
   await expect(page.locator("#focus-phase")).toHaveText("Ready");
-  await expect(page.locator("#focus-pill")).toBeHidden();
+  await expect(page.locator("#focus-pill")).toBeVisible();
+  await expect(page.locator("#focus-pill")).toHaveClass(/is-idle/);
+  await expect(page.locator("#focus-pill-label")).toHaveText("Focus");
 
   await cardA.locator(".check").click();
   // Checking it off moves it out of Today and hands the next sprint to Anita.
@@ -909,7 +922,8 @@ test("focus break is optional and returns to the same task", async ({ page }) =>
   await page.getByRole("button", { name: "5 min break" }).click();
   await expect(page.locator("#focus-phase")).toHaveText("Break");
   await expect(page.locator("#focus-skip")).toBeVisible();
-  await expect(page.locator("#focus-pill-label")).toHaveText("Break");
+  await expect(page.locator("#focus-pill")).toHaveClass(/is-break/);
+  await expect(page.locator("#focus-pill-label")).toHaveText("Draft Q4 report");
 
   await page.clock.fastForward(5 * 60 * 1000 + 1000);
   await expect(page.locator("#focus-phase")).toHaveText("Break over");
@@ -1430,22 +1444,143 @@ test("the calendar header keeps range, navigation, and actions on one line", asy
   await openPlannerSurface(page);
   await openCalendarView(page, "month");
 
-  const nav = await page.locator("#calendar-nav").boundingBox();
+  const prev = await page.locator("#calendar-prev").boundingBox();
+  const next = await page.locator("#calendar-next").boundingBox();
   const tools = await page.locator(".planner-tools").boundingBox();
   const calendar = await page.locator("#calendar-view").boundingBox();
+  const back = page.locator("#calendar-today");
 
-  // The nav and the actions sit on the title's line, not on a row beneath it.
-  expect(Math.abs(nav.y - tools.y)).toBeLessThanOrEqual(2);
-  expect(nav.x + nav.width).toBeLessThanOrEqual(tools.x + 1);
-  // The range owns the left side of that line; the nav starts clear of it.
+  // The step arrows hug the period title instead of forming their own cluster.
   const title = await page.locator("#view-title").boundingBox();
-  expect(nav.x).toBeGreaterThanOrEqual(title.x + title.width);
+  expect(prev.x + prev.width).toBeLessThanOrEqual(title.x + 1);
+  expect(next.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
+  expect(Math.abs(prev.y - tools.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(next.y - tools.y)).toBeLessThanOrEqual(2);
+
+  // The actions sit on the same line, clear of the title and its arrows.
+  expect(next.x + next.width).toBeLessThanOrEqual(tools.x + 1);
+  expect(Math.abs(tools.y - title.y)).toBeLessThanOrEqual(6);
+  // The current month has no way-back button and no month-chip strip.
+  await expect(back).toBeHidden();
+  await expect(page.locator("#month-window")).toHaveCount(0);
+
   // Nothing overlaps the grid below.
-  expect(Math.max(nav.y + nav.height, tools.y + tools.height)).toBeLessThanOrEqual(calendar.y + 1);
+  expect(Math.max(tools.y + tools.height, title.y + title.height)).toBeLessThanOrEqual(calendar.y + 1);
   // No empty track under the head: with the tools on the title line the
   // calendar starts exactly where the header ends.
   const head = await page.locator(".main-pane > .panel-head").boundingBox();
   expect(calendar.y - (head.y + head.height)).toBeLessThanOrEqual(1);
+
+  // Stepping away from the current month brings back the quiet shortcut
+  // beside the actions, still on the same line.
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect(back).toBeVisible();
+  const backBox = await back.boundingBox();
+  const newTaskBox = await page.locator("#new-item-btn").boundingBox();
+  expect(backBox.x + backBox.width).toBeLessThanOrEqual(newTaskBox.x + 1);
+  expect(Math.abs(backBox.y - newTaskBox.y)).toBeLessThanOrEqual(2);
+});
+
+test("the calendar header stays on one line in a narrow desktop window", async ({ page }) => {
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width <= 780) test.skip();
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await page.clock.setFixedTime(new Date(2026, 7, 15, 12, 0, 0));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await openCalendarView(page, "month");
+
+  // September is the longest month name; stepping to it while the tools are
+  // compact is the tightest fit on one line.
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect(page.locator("#view-title")).toHaveText("September 2026");
+  await expect(page.locator("#calendar-today")).toBeVisible();
+
+  const prev = await page.locator("#calendar-prev").boundingBox();
+  const next = await page.locator("#calendar-next").boundingBox();
+  const title = await page.locator("#view-title").boundingBox();
+  const tools = await page.locator(".planner-tools").boundingBox();
+  const head = await page.locator(".main-pane > .panel-head").boundingBox();
+  const calendar = await page.locator("#calendar-view").boundingBox();
+
+  // The arrows still hug the title and the actions share their line, clear
+  // of the title with no overflow into the gap.
+  expect(prev.x + prev.width).toBeLessThanOrEqual(title.x + 1);
+  expect(next.x).toBeGreaterThanOrEqual(title.x + title.width - 1);
+  expect(Math.abs(tools.y - title.y)).toBeLessThanOrEqual(8);
+  expect(next.x + next.width).toBeLessThanOrEqual(tools.x + 1);
+  expect(head.x + head.width).toBeLessThanOrEqual(tools.x + 1);
+  expect(await page.locator("#view-title").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  // The compact + still names itself for assistive tech.
+  await expect(page.locator("#new-item-btn")).toHaveAttribute("aria-label", /^New task/);
+  await expect(page.locator("#new-item-label")).toBeHidden();
+  // The header keeps a single row, so the grid starts right below it.
+  expect(calendar.y - (head.y + head.height)).toBeLessThanOrEqual(1);
+});
+
+test("month title arrows step months and away months offer a way back", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 12, 0, 0));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await openCalendarView(page, "month");
+
+  const title = page.locator("#view-title");
+  const back = page.locator("#calendar-today");
+  await expect(title).toHaveText("November 2026");
+  await expect(back).toBeHidden();
+
+  // The arrows sit on either side of the title.
+  const titleBox = await title.boundingBox();
+  const prevBox = await page.locator("#calendar-prev").boundingBox();
+  const nextBox = await page.locator("#calendar-next").boundingBox();
+  expect(prevBox.x + prevBox.width).toBeLessThanOrEqual(titleBox.x + 1);
+  expect(nextBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width - 1);
+
+  await page.getByRole("button", { name: "Next month" }).click();
+  await expect(title).toHaveText("December 2026");
+  await expect(back).toBeVisible();
+  await expect(back).toHaveText("Back to Nov");
+  await expect(back).toHaveAttribute("aria-label", "Back to November 2026");
+
+  await back.click();
+  await expect(title).toHaveText("November 2026");
+  await expect(back).toBeHidden();
+
+  await page.getByRole("button", { name: "Previous month" }).click();
+  await expect(title).toHaveText("October 2026");
+  await expect(back).toBeVisible();
+  await expect(back).toHaveText("Back to Nov");
+
+  await back.click();
+  await expect(title).toHaveText("November 2026");
+  await expect(back).toBeHidden();
+});
+
+test("week title arrows step weeks and offer a way back to this week", async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 4, 12, 0, 0));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await openCalendarView(page, "week");
+
+  const title = page.locator("#view-title");
+  const back = page.locator("#calendar-today");
+  const currentWeek = await title.innerText();
+  await expect(back).toBeHidden();
+
+  await page.getByRole("button", { name: "Next week" }).click();
+  await expect(title).not.toHaveText(currentWeek);
+  await expect(back).toBeVisible();
+  await expect(back).toHaveText("Back to this week");
+
+  await back.click();
+  await expect(title).toHaveText(currentWeek);
+  await expect(back).toBeHidden();
+
+  await page.getByRole("button", { name: "Previous week" }).click();
+  await expect(title).not.toHaveText(currentWeek);
+  await expect(back).toBeVisible();
+  await page.getByRole("button", { name: "Back to this week" }).click();
+  await expect(title).toHaveText(currentWeek);
 });
 
 test("create button and quick capture follow Today or Calendar", async ({ page }) => {
@@ -3325,4 +3460,185 @@ test("editing a conflicting item refreshes the picker and resolving with this de
   expect(cloud.data.items.find(item => item.id === "shared-task").title).toBe("Edited local title");
   await openPlannerSurface(page);
   await expect(page.getByLabel("Saved tasks").getByText("Edited local title")).toBeVisible();
+});
+
+test("the focus pill lives in the Planner title bar with a countdown ring and task name", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 12, 10, 0, 0) });
+  await page.evaluate(() => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([
+      { id: "focus-a", type: "task", title: "Draft Q4 report", body: "", dueDate: "2026-11-12", done: false, focusedMin: 0, createdAt: Date.now(), updatedAt: Date.now() }
+    ]));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+
+  const pill = page.locator("#focus-pill");
+  const desk = page.locator("#focus-desk");
+
+  // Idle: the pill sits top-right of the Planner title bar, named "Focus", and
+  // opens the setup desk; Escape puts focus back on it.
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveClass(/is-idle/);
+  await expect(pill.locator("#focus-pill-label")).toHaveText("Focus");
+  await expect(pill.locator("#focus-pill-time")).toBeHidden();
+  await expect(pill).toHaveAttribute("aria-label", "Start a focus sprint");
+  await expect(pill.locator("xpath=ancestor::*[contains(@class,'window-titlebar')]")).toHaveCount(1);
+  await expect(pill.locator("xpath=ancestor::header[contains(@class,'menu-bar')]")).toHaveCount(0);
+  await pill.click();
+  await expect(desk).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(desk).toBeHidden();
+  await expect(pill).toBeFocused();
+
+  await page.getByRole("button", { name: "Start focus on Draft Q4 report" }).click();
+
+  // Running: the same pill shows the countdown and the task name.
+  await expect(pill).toBeVisible();
+  await expect(pill).not.toHaveClass(/is-idle/);
+  await expect(pill).toHaveAttribute("aria-haspopup", "menu");
+  await expect(pill.locator("#focus-pill-time")).toHaveText("25:00");
+  await expect(pill.locator("#focus-pill-label")).toHaveText("Draft Q4 report");
+  if (page.viewportSize().width <= 400) {
+    // Phones drop the task name to keep the pill compact; the full name still
+    // lives in the tooltip and accessible label.
+    await expect(pill.locator(".focus-pill-sep")).toBeHidden();
+    await expect(pill.locator("#focus-pill-label")).toBeHidden();
+    await expect(pill.locator(".focus-pill-ring")).toBeVisible();
+    await expect(pill.locator("#focus-pill-time")).toBeVisible();
+    await expect(pill).toHaveAttribute("aria-label", /Draft Q4 report/);
+  } else {
+    await expect(pill.locator(".focus-pill-sep")).toBeVisible();
+    await expect(pill.locator("#focus-pill-label")).toBeVisible();
+  }
+
+  // The pill stays inside the title bar at the right edge without shifting the
+  // centred Planner title or overflowing the viewport.
+  const layout = await page.evaluate(() => {
+    const rect = el => el.getBoundingClientRect();
+    const pillRect = rect(document.getElementById("focus-pill"));
+    const titleBarRect = rect(document.querySelector("#planner-window .window-titlebar"));
+    const titleRect = rect(document.querySelector("#planner-window .window-title"));
+    return {
+      inTitleBar: pillRect.left >= titleBarRect.left - 0.5 && pillRect.right <= titleBarRect.right + 0.5
+        && pillRect.top >= titleBarRect.top - 0.5 && pillRect.bottom <= titleBarRect.bottom + 0.5,
+      onRightSide: pillRect.left > titleBarRect.left + titleBarRect.width / 2,
+      clearOfTitle: pillRect.left >= titleRect.right - 0.5,
+      titleCentered: Math.abs((titleRect.left + titleRect.width / 2) - (titleBarRect.left + titleBarRect.width / 2)) < 2,
+      noOverflow: document.documentElement.scrollWidth <= window.innerWidth + 1
+    };
+  });
+  expect(layout.inTitleBar).toBe(true);
+  expect(layout.onRightSide).toBe(true);
+  expect(layout.clearOfTitle).toBe(true);
+  expect(layout.titleCentered).toBe(true);
+  expect(layout.noOverflow).toBe(true);
+
+  // The ring starts full and drains as the sprint runs; 10 minutes in, about
+  // two fifths of the arc is gone.
+  const circumference = 2 * Math.PI * 7.5;
+  const startOffset = await page.locator("#focus-pill-ring-arc").evaluate(el => parseFloat(el.style.strokeDashoffset));
+  expect(startOffset).toBeLessThan(circumference * 0.02);
+  await page.clock.fastForward(10 * 60 * 1000);
+  await expect(page.locator("#focus-pill-time")).toHaveText("15:00");
+  const midOffset = await page.locator("#focus-pill-ring-arc").evaluate(el => parseFloat(el.style.strokeDashoffset));
+  expect(midOffset).toBeGreaterThan(circumference * 0.35);
+  expect(midOffset).toBeLessThan(circumference * 0.45);
+
+  // Full screen in the sprint menu opens the focus room without stopping the
+  // timer, and closing the room returns focus to the pill that opened it.
+  await pill.click();
+  await expect(page.locator("#focus-menu")).toBeVisible();
+  await page.locator("#focus-menu-full").click();
+  await expect(page.locator("#focus-menu")).toBeHidden();
+  await expect(page.locator("#focus-mode")).toBeVisible();
+  await expect(page.locator("#focus-mode-clock")).toHaveText("15:00");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#focus-mode")).toBeHidden();
+  await expect(pill).toBeFocused();
+});
+
+test("the running focus pill opens a sprint menu with pause, mini timer and end", async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 10, 12, 10, 0, 0) });
+  await page.evaluate(() => {
+    localStorage.setItem("random_notes_v1", JSON.stringify([
+      { id: "focus-a", type: "task", title: "Draft Q4 report", body: "", dueDate: "2026-11-12", done: false, focusedMin: 0, createdAt: Date.now(), updatedAt: Date.now() }
+    ]));
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await openPlannerSurface(page);
+  await page.getByRole("button", { name: "Start focus on Draft Q4 report" }).click();
+
+  const pill = page.locator("#focus-pill");
+  const menu = page.locator("#focus-menu");
+  const mini = page.locator("#focus-mini");
+
+  await expect(menu).toBeHidden();
+  await pill.click();
+  await expect(menu).toBeVisible();
+  await expect(pill).toHaveAttribute("aria-expanded", "true");
+  await expect(menu.locator("#focus-menu-phase")).toHaveText("Focus");
+  await expect(menu.locator("#focus-menu-task")).toHaveText("Draft Q4 report");
+  await expect(menu.getByRole("menuitem", { name: "Pause" })).toBeFocused();
+  await expect(menu.locator("#focus-menu-goal")).toHaveText("Today’s goal: 0 of 60 min");
+  for (const name of ["Pause", "Full screen", "Pop out mini timer", "End sprint"]) {
+    await expect(menu.getByRole("menuitem", { name })).toBeVisible();
+  }
+
+  // Pause flips to Resume without closing the menu; the clock holds still.
+  await menu.getByRole("menuitem", { name: "Pause" }).click();
+  await expect(menu.getByRole("menuitem", { name: "Resume" })).toBeVisible();
+  await page.clock.fastForward(60 * 1000);
+  await expect(page.locator("#focus-pill-time")).toHaveText("25:00");
+  await menu.getByRole("menuitem", { name: "Resume" }).click();
+  await expect(menu.getByRole("menuitem", { name: "Pause" })).toBeVisible();
+  await page.clock.fastForward(60 * 1000);
+  await expect(page.locator("#focus-pill-time")).toHaveText("24:00");
+
+  // Escape closes the menu and returns focus to the pill.
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(pill).toBeFocused();
+
+  // Pop out mini timer: a floating view of the same countdown that keeps
+  // ticking, pauses the one timer, and docks again.
+  await pill.click();
+  await menu.getByRole("menuitem", { name: "Pop out mini timer" }).click();
+  await expect(mini).toBeVisible();
+  await expect(menu).toBeHidden();
+  await expect(mini.locator("#focus-mini-phase")).toHaveText("Focus");
+  await expect(mini.locator("#focus-mini-clock")).toHaveText("24:00");
+  await expect(mini.locator("#focus-mini-task")).toHaveText("Draft Q4 report");
+  await page.clock.fastForward(30 * 1000);
+  await expect(mini.locator("#focus-mini-clock")).toHaveText("23:30");
+  await mini.getByRole("button", { name: "Pause" }).click();
+  await expect(mini.getByRole("button", { name: "Resume" })).toBeVisible();
+  await expect(mini.locator("#focus-mini-phase")).toHaveText("Focus · paused");
+  await page.clock.fastForward(60 * 1000);
+  await expect(mini.locator("#focus-mini-clock")).toHaveText("23:30");
+  await mini.getByRole("button", { name: "Resume" }).click();
+  await expect(pill.locator("#focus-pill-time")).toHaveText("23:30");
+  // The menu now offers to dock it again.
+  await pill.click();
+  await expect(menu.getByRole("menuitem", { name: "Dock mini timer" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await mini.locator("#focus-mini-close").click();
+  await expect(mini).toBeHidden();
+  await expect(pill).toBeFocused();
+
+  // Full screen opens the focus room; Escape returns to the pill.
+  await pill.click();
+  await menu.getByRole("menuitem", { name: "Full screen" }).click();
+  await expect(page.locator("#focus-mode")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#focus-mode")).toBeHidden();
+  await expect(pill).toBeFocused();
+
+  // End sprint closes the session and returns the pill to its idle state.
+  await pill.click();
+  await menu.getByRole("menuitem", { name: "End sprint" }).click();
+  await expect(page.locator("#focus-phase")).toHaveText("Ready");
+  await expect(menu).toBeHidden();
+  await expect(pill).toHaveClass(/is-idle/);
+  await expect(pill.locator("#focus-pill-label")).toHaveText("Focus");
+  await expect(pill).toBeFocused();
 });

@@ -19,14 +19,15 @@ Everything is saved in `localStorage` first, so it still works in the same brows
 - The active view survives a reload, and Week or Month keeps the last period you were looking at
 - Today shows only what is still open: open tasks due today, open overdue tasks, undated tasks, and today's events; checked-off tasks leave Today, while Week, Month, and the day panel keep them on their day so they can still be reviewed or reopened
 - Overdue, Today, and No date only earn a group heading when more than one group has items
-- The sidebar **Focus** row is the home of the timer: it reads Off, the remaining time, or Break, and opens a Start a focus sprint dialog where you pick the task and a 15, 25, or 50 minute sprint
-- Today shows the live session in a dock while a sprint runs or is paused; on phones, where the sidebar is collapsed, the idle dock is the way in
+- Focus lives in the Today dock and the **Focus** pill at the top-right of the Planner title bar: the dock's **Start** button (or the pill) opens a Start a focus sprint dialog where you pick the task and a 15, 25, or 50 minute sprint; there is no separate Focus row in the sidebar
+- Today shows the dock at every width: an idle dock names the next open task and opens the desk, and while a sprint runs or is paused the dock becomes the live session controls
 - Focus sprints stop at the end and offer a short break, keeping going, or stopping; nothing starts, advances, or checks off on its own
 - A short chime marks the end of a sprint, a different one marks the end of a break, and a quiet tick confirms a finished task; all can be muted in Focus settings
 - The end-of-timer chime is scheduled on the audio clock when the timer starts, so it still rings on time while the tab sits in the background or another app is in front; a quiet tone keeps Safari's audio graph awake so it does not suspend the pending chime
-- A daily focus goal is the main progress bar, and the menu-bar pill keeps the running timer visible from any view
+- A daily focus goal is the main progress bar, and a running session shows in the Planner title-bar Focus pill as an indigo capsule with a countdown ring, the remaining time, and `· task name` (a compact ring + time on phones); the ring drains as the sprint runs, a green capsule marks a break, and clicking the running pill opens a sprint menu with **Pause/Resume**, **Full screen**, **Pop out mini timer**, **End sprint**, and `Today’s goal: X of 60 min` — the mini timer is a small draggable floating card that shows and pauses the same countdown
 - Focus sessions resume after a reload using an absolute end time; the session and daily minutes stay on this device
 - Week shows day columns, Month shows a calendar grid with `+N more` expansion
+- Week and Month put the previous/next arrows on either side of the period title; a **Back to Dec** (or **Back to this week**) shortcut sits beside the tools only while browsing a period other than the current one, and on desktop the tools share the title line (tightening in narrow windows before falling back to their own row)
 - The Today sidebar count includes open undated tasks and today's events
 - On mobile the sidebar is replaced by a compact Today / Week / Month switch, and the idle focus dock keeps Focus reachable
 - Tab lists and the Notes filter menu support arrow keys, Home/End, and Escape

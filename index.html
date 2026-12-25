@@ -21,7 +21,7 @@
 <meta name="twitter:image" content="bg-2.jpg">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Bump ?v= whenever styles.css changes so cached copies refresh. -->
-<link rel="stylesheet" href="styles.css?v=ui-20261218a">
+<link rel="stylesheet" href="styles.css?v=ui-20261225a">
 </head>
 <body>
 <a href="#main-content" class="skip-link">Skip to main content</a>
@@ -43,11 +43,6 @@
       </button>
     </div>
     <div class="menu-meta">
-      <button class="focus-pill" id="focus-pill" type="button" hidden>
-        <span class="focus-pill-dot" aria-hidden="true"></span>
-        <time id="focus-pill-time">25:00</time>
-        <span id="focus-pill-label">Focus</span>
-      </button>
       <span class="menu-saved">All saved locally</span>
       <span id="menu-clock"></span>
     </div>
@@ -115,7 +110,34 @@
             <button class="window-control close-control" type="button" data-window-action="close" data-window-target="planner" aria-label="Close Planner"></button>
           </div>
           <span class="window-title"><span class="title-icon" aria-hidden="true"></span>Planner</span>
-          <span class="window-meta">Local</span>
+          <div class="window-title-actions">
+            <span class="window-meta">Local</span>
+            <button class="focus-pill is-idle" id="focus-pill" type="button" aria-label="Start a focus sprint" aria-haspopup="dialog" aria-expanded="false" aria-controls="focus-desk" title="Start a focus sprint">
+              <span class="focus-pill-ring" aria-hidden="true">
+                <svg viewBox="0 0 20 20" focusable="false">
+                  <circle class="focus-pill-ring-track" cx="10" cy="10" r="7.5"></circle>
+                  <circle class="focus-pill-ring-arc" id="focus-pill-ring-arc" cx="10" cy="10" r="7.5" transform="rotate(-90 10 10)"></circle>
+                  <g class="focus-pill-ring-hand" id="focus-pill-ring-hand"><circle cx="10" cy="2.5" r="1.6"></circle></g>
+                </svg>
+              </span>
+              <time id="focus-pill-time" hidden></time>
+              <span class="focus-pill-sep" id="focus-pill-sep" aria-hidden="true" hidden>·</span>
+              <span id="focus-pill-label">Focus</span>
+            </button>
+          </div>
+        </div>
+        <!-- The running sprint's menu, anchored under the Focus pill. It is a
+             view of the dock's controls, never a second set of them. -->
+        <div class="focus-menu" id="focus-menu" role="menu" aria-label="Focus sprint" hidden>
+          <div class="focus-menu-head">
+            <span class="focus-menu-phase" id="focus-menu-phase">Focus</span>
+            <span class="focus-menu-task" id="focus-menu-task"></span>
+          </div>
+          <button class="focus-menu-item" id="focus-menu-pause" type="button" role="menuitem"><span class="focus-menu-icon pause" aria-hidden="true"></span><span id="focus-menu-pause-label">Pause</span></button>
+          <button class="focus-menu-item" id="focus-menu-full" type="button" role="menuitem"><span class="focus-menu-icon full" aria-hidden="true"></span>Full screen</button>
+          <button class="focus-menu-item" id="focus-menu-mini" type="button" role="menuitem" aria-pressed="false"><span class="focus-menu-icon mini" aria-hidden="true"></span><span id="focus-menu-mini-label">Pop out mini timer</span></button>
+          <button class="focus-menu-item danger" id="focus-menu-end" type="button" role="menuitem"><span class="focus-menu-icon stop" aria-hidden="true"></span><span id="focus-menu-end-label">End sprint</span></button>
+          <p class="focus-menu-goal" id="focus-menu-goal">Today’s goal: 0 of 60 min</p>
         </div>
         <div class="window-body planner-shell">
           <aside class="planner-sidebar" aria-label="Planner navigation">
@@ -135,14 +157,6 @@
                 <span>Month</span>
               </button>
             </div>
-            <p class="sidebar-label">Timer</p>
-            <div class="sidebar-group">
-              <button class="side-row focus-row" id="focus-row" type="button" aria-haspopup="dialog" aria-controls="focus-desk" aria-expanded="false" aria-label="Focus">
-                <span class="side-icon focus-icon" aria-hidden="true"></span>
-                <span>Focus</span>
-                <span class="side-count focus-row-state" id="focus-row-state" aria-hidden="true">Off</span>
-              </button>
-            </div>
             <p class="sidebar-label">Places</p>
             <div class="sidebar-group">
               <button class="side-row" type="button" data-side-open="notes">
@@ -159,20 +173,16 @@
           </aside>
           <section class="content-panel todo-board main-pane">
             <div class="panel-head">
-              <div>
-                <h2 class="panel-title" id="view-title">Today</h2>
+              <div class="panel-heading">
+                <!-- In Week and Month the step arrows sit on either side of the
+                     period title instead of in their own button cluster. -->
+                <div class="panel-title-row">
+                  <button class="calendar-step-btn" id="calendar-prev" type="button" aria-label="Previous month" hidden>‹</button>
+                  <h2 class="panel-title" id="view-title">Today</h2>
+                  <button class="calendar-step-btn" id="calendar-next" type="button" aria-label="Next month" hidden>›</button>
+                </div>
                 <p class="panel-sub" id="view-subtitle"></p>
               </div>
-              <div class="calendar-nav" id="calendar-nav" hidden>
-                <button class="calendar-nav-btn" id="calendar-prev" type="button" aria-label="Previous month">‹</button>
-                <!-- The twelve months used to be a rail beside the grid. They live
-                     here now, a few at a time, and the rail's width goes back to
-                     the days. Filled by renderMonthWindow(). -->
-                <div class="month-window" id="month-window" role="group" aria-label="Jump to a month" hidden></div>
-                <button class="calendar-nav-btn" id="calendar-next" type="button" aria-label="Next month">›</button>
-                <button class="calendar-nav-btn calendar-nav-today" id="calendar-today" type="button" aria-label="Jump to today in the calendar" title="Jump to today">Today</button>
-              </div>
-              <p class="count" id="task-count">0 tasks</p>
             </div>
             <div class="planner-controls">
               <div class="planner-view-tabs" id="planner-view-tabs" role="tablist" aria-label="Planner view">
@@ -181,6 +191,13 @@
                 <button class="planner-view-tab" type="button" data-view="month" role="tab" aria-selected="false" aria-controls="calendar-view" tabindex="-1">Month</button>
               </div>
               <div class="planner-tools">
+                <!-- Shown only while browsing a month or week other than the
+                     current one; label and visibility are set in renderCalendar(). -->
+                <button class="calendar-back-btn" id="calendar-today" type="button" hidden>Back to this month</button>
+                <!-- The Today count lives with the actions so it always shares
+                     their row and center line; phone layouts lift it back up
+                     beside the heading. -->
+                <p class="count" id="task-count">0 tasks</p>
                 <button class="new-item-btn" id="new-item-btn" type="button" aria-label="New task for today">
                   <span class="new-item-plus" aria-hidden="true">+</span><span id="new-item-label">New task</span>
                 </button>
@@ -542,6 +559,19 @@
   </section>
 </div>
 
+<!-- Mini focus timer: a small floating copy of the running countdown for when
+     other windows cover the planner. Like the full room, it is a view of the
+     session, so pausing here pauses the one timer everywhere. -->
+<div class="focus-mini" id="focus-mini" role="dialog" aria-label="Mini focus timer" hidden>
+  <div class="focus-mini-head" id="focus-mini-handle">
+    <span class="focus-mini-phase" id="focus-mini-phase">Focus</span>
+    <button class="focus-mini-close" id="focus-mini-close" type="button" aria-label="Dock mini timer" title="Dock timer"><span aria-hidden="true">×</span></button>
+  </div>
+  <button class="focus-mini-clock" id="focus-mini-clock" type="button" aria-label="Open focus mode" title="Open focus mode">25:00</button>
+  <p class="focus-mini-task" id="focus-mini-task"></p>
+  <button class="focus-mini-toggle" id="focus-mini-toggle" type="button">Pause</button>
+</div>
+
 <div class="note-popup-backdrop" id="note-popup" hidden>
   <section class="note-popup-window" role="dialog" aria-modal="true" aria-labelledby="note-popup-title">
     <div class="window-titlebar note-popup-titlebar">
@@ -662,6 +692,12 @@ let focusState = createDefaultFocusState();
 let pendingFocusNotice = "";
 let focusSettingsOpen = false;
 let focusDeskOpen = false;
+let focusDeskReturn = null;
+let focusDeskFocusFrame = 0;
+let focusMenuOpen = false;
+let focusMenuFocusFrame = 0;
+let focusMiniOpen = false;
+let focusMiniDrag = null;
 let focusDeskTaskId = null;
 let focusDeskMin = 25;
 let focusLastTickSecond = null;
@@ -753,16 +789,6 @@ const syncConflictsApply = document.getElementById("sync-conflicts-apply");
 const taskList = document.getElementById("task-list");
 const calendarView = document.getElementById("calendar-view");
 const plannerPane = document.querySelector(".planner-window .main-pane");
-const calendarNav = document.getElementById("calendar-nav");
-const monthWindow = document.getElementById("month-window");
-// How many months the head can hold is measured at runtime; these are the
-// pieces that measurement needs. They live here, above the first render, so
-// a restored Month view never touches them before they exist. Three is the
-// ceiling: the open month with one neighbour each side. Five fitted on a wide
-// window but read as the rail again, so the head never grows past this.
-const MONTH_WINDOW_MAX = 3;
-const MONTH_CHIP_WIDTH = 30;
-let monthWindowSlots = 0;
 const plannerViewTabs = document.getElementById("planner-view-tabs");
 const calendarPrevButton = document.getElementById("calendar-prev");
 const calendarTodayButton = document.getElementById("calendar-today");
@@ -813,14 +839,33 @@ const focusDeskTasks = document.getElementById("focus-desk-tasks");
 const focusDeskDuration = document.getElementById("focus-desk-duration");
 const focusDeskNote = document.getElementById("focus-desk-note");
 const focusDeskStartButton = document.getElementById("focus-desk-start");
-const focusRow = document.getElementById("focus-row");
-const focusRowState = document.getElementById("focus-row-state");
 const focusValue = document.getElementById("focus-value");
 const focusGoalValue = document.getElementById("focus-goal-value");
 const focusSoundToggle = document.getElementById("focus-sound-toggle");
 const focusPill = document.getElementById("focus-pill");
 const focusPillTime = document.getElementById("focus-pill-time");
 const focusPillLabel = document.getElementById("focus-pill-label");
+const focusPillSep = document.getElementById("focus-pill-sep");
+const focusPillRingArc = document.getElementById("focus-pill-ring-arc");
+const focusPillRingHand = document.getElementById("focus-pill-ring-hand");
+const focusMenu = document.getElementById("focus-menu");
+const focusMenuPhase = document.getElementById("focus-menu-phase");
+const focusMenuTask = document.getElementById("focus-menu-task");
+const focusMenuPause = document.getElementById("focus-menu-pause");
+const focusMenuPauseLabel = document.getElementById("focus-menu-pause-label");
+const focusMenuFull = document.getElementById("focus-menu-full");
+const focusMenuMini = document.getElementById("focus-menu-mini");
+const focusMenuMiniLabel = document.getElementById("focus-menu-mini-label");
+const focusMenuEnd = document.getElementById("focus-menu-end");
+const focusMenuEndLabel = document.getElementById("focus-menu-end-label");
+const focusMenuGoal = document.getElementById("focus-menu-goal");
+const focusMini = document.getElementById("focus-mini");
+const focusMiniHandle = document.getElementById("focus-mini-handle");
+const focusMiniPhase = document.getElementById("focus-mini-phase");
+const focusMiniClock = document.getElementById("focus-mini-clock");
+const focusMiniTask = document.getElementById("focus-mini-task");
+const focusMiniToggle = document.getElementById("focus-mini-toggle");
+const focusMiniClose = document.getElementById("focus-mini-close");
 const focusMode = document.getElementById("focus-mode");
 const focusModeClose = document.getElementById("focus-mode-close");
 const focusModePhase = document.getElementById("focus-mode-phase");
@@ -1140,15 +1185,7 @@ calendarTodayButton.addEventListener("click", () => {
 });
 
 calendarView.addEventListener("keydown", handleCalendarKeydown);
-
-// The head's width follows the window and the title's width follows the month's
-// name, so the month window re-measures itself whenever the pane changes size.
-const monthWindowObserver = new ResizeObserver(() => {
-  if (activeView !== "month") return;
-  if (monthWindowCapacity() === monthWindowSlots) return;
-  renderMonthWindow(calendarCursor.getFullYear(), calendarCursor.getMonth());
-});
-monthWindowObserver.observe(viewTitle.closest(".panel-head"));
+calendarView.addEventListener("scroll", updateWeekScrollEnd, { passive: true });
 
 // The day panel is a companion card, not a modal: there is no scrim to click,
 // so a click anywhere outside it dismisses it. Clicks inside the calendar are left
@@ -2840,14 +2877,13 @@ function render() {
 
   taskList.hidden = calendarMode;
   calendarView.hidden = !calendarMode;
-  calendarNav.hidden = !calendarMode;
-  if (activeView === "month") {
-    renderMonthWindow(calendarCursor.getFullYear(), calendarCursor.getMonth());
-  } else {
-    monthWindow.hidden = true;
-    monthWindow.replaceChildren();
-  }
+  calendarPrevButton.hidden = !calendarMode;
+  calendarNextButton.hidden = !calendarMode;
+  if (!calendarMode) calendarTodayButton.hidden = true;
   plannerPane.classList.toggle("is-calendar", calendarMode);
+  // CSS sizes the one-line header against the Week range's longer title.
+  plannerPane.classList.toggle("is-week", calendarMode && activeView === "week");
+  plannerPane.classList.toggle("is-month", calendarMode && activeView === "month");
 
   if (calendarMode) {
     renderCalendar(allTasks);
@@ -3184,6 +3220,7 @@ function renderCalendar(allTasks) {
   calendarView.classList.toggle("is-month", activeView === "month");
   calendarPrevButton.setAttribute("aria-label", activeView === "month" ? "Previous month" : "Previous week");
   calendarNextButton.setAttribute("aria-label", activeView === "month" ? "Next month" : "Next week");
+  updateCalendarBackButton();
 
   const hint = document.createElement("p");
   hint.className = "sr-only";
@@ -3201,65 +3238,28 @@ function renderCalendar(allTasks) {
   if (tray) calendarView.appendChild(tray);
 }
 
-// The twelve months used to be a rail beside the grid. They now sit in the
-// head, a few at a time, so the rail's 52px goes back to the day cells. How
-// many fit is measured rather than guessed: the pane is resizable and the
-// title's width changes with the month's name.
-function monthWindowCapacity() {
-  const head = viewTitle.closest(".panel-head");
-  if (!head || !head.clientWidth) return 0;
-  const title = Math.max(viewTitle.offsetWidth, 168);
-  const room = head.clientWidth - title - 16;
-  const chrome =
-    calendarPrevButton.offsetWidth +
-    calendarNextButton.offsetWidth +
-    calendarTodayButton.offsetWidth +
-    9; // the nav's three gaps
-  const windowWidth = count => count * MONTH_CHIP_WIDTH + (count - 1) + 6;
-  return room >= chrome + windowWidth(MONTH_WINDOW_MAX) ? MONTH_WINDOW_MAX : 0;
-}
-
-function renderMonthWindow(year, month) {
-  const slots = monthWindowCapacity();
-  monthWindowSlots = slots;
-  monthWindow.hidden = slots === 0;
-  monthWindow.replaceChildren();
-  if (slots === 0) return;
-
-  const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short" });
-  const longMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+// The way back to the current period only earns its place when you have
+// stepped away from it. In Month it names the month ("Back to Dec") so it
+// doubles as a reminder of where today sits; Week says "this week".
+function updateCalendarBackButton() {
   const today = new Date();
-  const isThisYear = year === today.getFullYear();
-  // The open month sits in the middle, so its neighbours stay one click away.
-  const start = clamp(month - Math.floor(slots / 2), 0, 12 - slots);
-
-  for (let index = start; index < start + slots; index += 1) {
-    const target = new Date(year, index, 1);
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "month-window-btn";
-    button.dataset.month = String(index);
-    button.textContent = shortMonth.format(target);
-    button.setAttribute("aria-label", `Jump to ${longMonth.format(target)}`);
-    if (index === month) {
-      button.classList.add("is-current");
-      button.setAttribute("aria-current", "date");
-    }
-    // A dot marks the real current month, so "now" is findable even while
-    // another month is open.
-    if (isThisYear && index === today.getMonth()) button.classList.add("is-today");
-    button.addEventListener("click", () => {
-      if (index === month) return;
-      calendarCursor = new Date(year, index, 1);
-      // Land the roving focus inside the month that was just opened, so the
-      // arrow keys keep working from the calendar itself.
-      focusedDate = toDateInputValue(calendarCursor);
-      render();
-      const current = monthWindow.querySelector(`.month-window-btn[data-month="${index}"]`);
-      if (current) current.focus();
-    });
-    monthWindow.appendChild(button);
+  if (activeView === "month") {
+    const away = !isSameMonth(calendarCursor, today);
+    calendarTodayButton.hidden = !away;
+    if (!away) return;
+    const shortMonth = new Intl.DateTimeFormat(undefined, { month: "short" }).format(today);
+    const longMonth = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(today);
+    calendarTodayButton.textContent = `Back to ${shortMonth}`;
+    calendarTodayButton.setAttribute("aria-label", `Back to ${longMonth}`);
+    calendarTodayButton.title = `Jump to ${longMonth}`;
+    return;
   }
+  const away = !isSameWeek(calendarCursor, today);
+  calendarTodayButton.hidden = !away;
+  if (!away) return;
+  calendarTodayButton.textContent = "Back to this week";
+  calendarTodayButton.setAttribute("aria-label", "Back to this week");
+  calendarTodayButton.title = "Jump to this week";
 }
 
 function renderMonthView(allTasks) {
@@ -3465,8 +3465,10 @@ function renderWeekView(allTasks) {
 
   calendarView.appendChild(weekEl);
 
-  // A phone only shows about three days, so open the strip on today (or the
-  // focused day) instead of stranding it off to the right.
+  // A phone only shows about two and a half days, so open the strip with
+  // today (or the focused day) flush at the leading edge. Two whole day cards
+  // plus a peek of the next read as a carousel; centering left both side
+  // cards sliced through their headings.
   if (weekScrollPending) {
     weekScrollPending = false;
     const target =
@@ -3475,13 +3477,25 @@ function renderWeekView(allTasks) {
     if (target && calendarView.scrollWidth > calendarView.clientWidth + 1) {
       const calRect = calendarView.getBoundingClientRect();
       const colRect = target.getBoundingClientRect();
-      const center = (calendarView.clientWidth - colRect.width) / 2;
       calendarView.scrollLeft = Math.max(
         0,
-        calendarView.scrollLeft + (colRect.left - calRect.left) - center
+        calendarView.scrollLeft + (colRect.left - calRect.left)
       );
     }
   }
+
+  updateWeekScrollEnd();
+}
+
+// The phone week strip fades its trailing edge to hint at more days. Once the
+// strip is scrolled to the end of the week there is nothing further to hint
+// at, so drop the fade instead of washing out the last day.
+function updateWeekScrollEnd() {
+  if (!calendarView.classList.contains("is-week")) return;
+  const atEnd =
+    calendarView.scrollLeft + calendarView.clientWidth >=
+    calendarView.scrollWidth - 2;
+  calendarView.classList.toggle("is-week-end", atEnd);
 }
 
 function createNoDateTray(allTasks) {
@@ -4939,7 +4953,7 @@ function renderFocusDesk() {
   focusDeskStartButton.title = focusDeskTaskId ? "" : "No open tasks";
 }
 
-function setFocusDeskOpen(open, returnFocus = true) {
+function setFocusDeskOpen(open, returnFocus = true, opener = null) {
   const next = Boolean(open);
   if (next === focusDeskOpen) {
     if (next) renderFocusDesk();
@@ -4947,23 +4961,31 @@ function setFocusDeskOpen(open, returnFocus = true) {
   }
 
   focusDeskOpen = next;
+  if (next) focusDeskReturn = opener || focusStartButton;
   focusDesk.hidden = !next;
   focusStartButton.setAttribute("aria-expanded", String(next));
-  focusRow.setAttribute("aria-expanded", String(next));
+  focusPill.setAttribute("aria-expanded", String(next));
 
   if (next) {
     if (focusSettingsOpen) setFocusSettingsOpen(false);
     focusDeskMin = focusState.settings.focusMin;
     renderFocusDesk();
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(focusDeskFocusFrame);
+    focusDeskFocusFrame = requestAnimationFrame(() => {
+      focusDeskFocusFrame = 0;
+      if (!focusDeskOpen) return;
       const selected = focusDesk.querySelector('.focus-desk-task[aria-pressed="true"]') || focusDesk.querySelector(".focus-desk-task");
       if (selected) selected.focus({ preventScroll: true });
     });
     return;
   }
 
+  // Closing before the first frame must not leave a pending focus move behind.
+  cancelAnimationFrame(focusDeskFocusFrame);
+  focusDeskFocusFrame = 0;
   if (!returnFocus) return;
-  const target = focusRow.getClientRects().length ? focusRow : focusStartButton;
+  const target = (focusDeskReturn && focusDeskReturn.getClientRects().length ? focusDeskReturn : null)
+    || (focusStartButton.getClientRects().length ? focusStartButton : focusPill);
   if (target && target.getClientRects().length) target.focus({ preventScroll: true });
 }
 
@@ -4989,26 +5011,6 @@ function startFocusDeskSession() {
   requestAnimationFrame(() => {
     if (focusPauseButton.getClientRects().length) focusPauseButton.focus({ preventScroll: true });
   });
-}
-
-function renderFocusRow() {
-  if (!focusRow || !focusRowState) return;
-  const session = focusState.session;
-  const phase = session.phase;
-  const idle = phase === "idle";
-  const isOffer = phase === "offer";
-
-  let state;
-  if (phase === "focus") state = session.running ? formatFocusTimer(focusRemainingMs()) : "Paused";
-  else if (phase === "break") state = "Break";
-  else if (isOffer) state = "Break";
-  else state = focusState.dayMin > 0 ? `${focusState.dayMin} / ${focusState.settings.goalMin}` : "Off";
-
-  focusRowState.textContent = state;
-  focusRow.classList.toggle("is-live", !idle);
-  focusRow.classList.toggle("is-break", phase === "break" || (isOffer && session.offer === "break"));
-  focusRow.title = `${state} · ${focusState.dayMin} of ${focusState.settings.goalMin} min today`;
-  focusRow.setAttribute("aria-label", `Focus, ${state}`);
 }
 
 function revealFocusDock() {
@@ -5040,8 +5042,8 @@ function restoreFocusOnTaskButton(id) {
 function renderFocusUi() {
   if (!focusDock) return;
   const calendarMode = isCalendarView(activeView);
-  // The dock is the live session surface; on wide windows the sidebar row is
-  // the way in, so an idle dock is hidden by CSS (see .focus-dock.is-idle).
+  // The dock is the focus entry on every viewport now that the sidebar has no
+  // Focus row: it stays visible whenever there is a task or minutes to show.
   focusDock.classList.toggle("is-idle", focusState.session.phase === "idle");
   focusDock.hidden = calendarMode;
   if (!calendarMode) {
@@ -5166,7 +5168,6 @@ function renderFocusClock() {
         // head would say "10 min break" twice in one card.
         : "";
 
-  renderFocusRow();
   renderFocusPill();
   renderFocusModeClock();
 }
@@ -5202,7 +5203,10 @@ function setFocusModeOpen(open, returnFocus = true, opener = null) {
     // Come back to whichever control opened the room (dial or corner icon).
     // Touch browsers do not focus a button on tap, so the caller passes it.
     const source = opener || document.activeElement;
-    focusModeReturn = source && source.closest && source.closest("#focus-dock") ? source : null;
+    focusModeReturn = source && source.closest
+      && (source.closest("#focus-dock") || source.closest("#focus-mini") || source === focusPill)
+      ? source
+      : null;
     renderFocusMode();
     setBackgroundInert(true);
     requestAnimationFrame(() => focusModeClose.focus({ preventScroll: true }));
@@ -5212,10 +5216,10 @@ function setFocusModeOpen(open, returnFocus = true, opener = null) {
   setBackgroundInert(false);
   if (!returnFocus) return;
   // The opener can be hidden by the time the room closes (an offer hides the
-  // corner icon, an idle session hides the dial): fall back to the sidebar
-  // row, then the mobile dock's start button.
+  // corner icon, an idle session hides the dial): fall back to the gold play
+  // control beside the title, then the dock's start button.
   const target = (focusModeReturn && focusModeReturn.getClientRects().length ? focusModeReturn : null)
-    || [focusDial, focusRow, focusStartButton].find(element => element && element.getClientRects().length);
+    || [focusDial, focusPill, focusStartButton].find(element => element && element.getClientRects().length);
   if (target) target.focus({ preventScroll: true });
 }
 
@@ -5305,25 +5309,203 @@ function renderFocusModeClock() {
 function renderFocusPill() {
   const session = focusState.session;
   const idle = session.phase === "idle";
-  focusPill.hidden = idle;
-  if (idle) return;
-
   const task = activeFocusTask();
   const offer = session.phase === "offer";
+  const phaseLabel = offer
+    ? (session.offer === "break" ? "Break over" : "Sprint done")
+    : (session.phase === "focus" ? "Focus" : "Break");
+
+  focusPill.classList.toggle("is-idle", idle);
   focusPill.classList.toggle("is-break", session.phase === "break");
+  focusPill.classList.toggle("is-paused", !idle && !offer && !session.running);
+
+  if (idle) {
+    // Idle, the pill is a short "Focus" capsule and the way into the setup
+    // desk. It never disappears: the title bar always offers the next sprint.
+    if (focusMenuOpen) setFocusMenuOpen(false, false);
+    focusPillTime.hidden = true;
+    focusPillTime.textContent = "";
+    focusPillSep.hidden = true;
+    focusPillLabel.hidden = false;
+    focusPillLabel.textContent = "Focus";
+    focusPill.setAttribute("aria-haspopup", "dialog");
+    focusPill.setAttribute("aria-controls", "focus-desk");
+    focusPill.setAttribute("aria-expanded", String(focusDeskOpen));
+    focusPill.title = "Start a focus sprint";
+    focusPill.setAttribute("aria-label", "Start a focus sprint");
+    if (focusPillRingArc && focusPillRingHand) {
+      const circumference = 2 * Math.PI * 7.5;
+      focusPillRingArc.style.strokeDasharray = `${circumference} ${circumference}`;
+      focusPillRingArc.style.strokeDashoffset = String(circumference);
+      focusPillRingHand.style.transform = "rotate(0deg)";
+    }
+    renderFocusMenu();
+    renderFocusMini();
+    return;
+  }
+
+  focusPill.setAttribute("aria-haspopup", "menu");
+  focusPill.setAttribute("aria-controls", "focus-menu");
+  focusPill.setAttribute("aria-expanded", String(focusMenuOpen));
+
   focusPillTime.hidden = offer;
   if (offer) {
     focusPillTime.textContent = "";
-    focusPillLabel.textContent = session.offer === "break" ? "Break over" : "Sprint done";
+    focusPillLabel.textContent = phaseLabel;
+    focusPillSep.hidden = true;
   } else {
     focusPillTime.textContent = formatFocusTimer(focusRemainingMs());
-    focusPillLabel.textContent = session.phase === "focus" ? "Focus" : "Break";
+    // When a task is being timed the pill names it after the time, like
+    // "24:49 · Draft Q4 report"; an untasked sprint falls back to the phase.
+    focusPillLabel.textContent = task ? task.title : phaseLabel;
+    focusPillSep.hidden = !task;
   }
-  const label = offer
+  focusPillLabel.hidden = false;
+
+  // The ring is a countdown: it starts full and drains clockwise as the
+  // sprint runs, with the knob sitting at the leading end of the arc.
+  const fraction = offer
+    ? 1
+    : Math.min(1, Math.max(0, focusRemainingMs() / Math.max(1, session.totalMs)));
+  if (focusPillRingArc && focusPillRingHand) {
+    const circumference = 2 * Math.PI * 7.5;
+    focusPillRingArc.style.strokeDasharray = `${circumference} ${circumference}`;
+    focusPillRingArc.style.strokeDashoffset = String(circumference * (1 - fraction));
+    focusPillRingHand.style.transform = `rotate(${fraction * 360}deg)`;
+  }
+
+  focusPill.title = task ? `${phaseLabel} · ${task.title}` : phaseLabel;
+  focusPill.setAttribute(
+    "aria-label",
+    `Focus sprint: ${phaseLabel}${task ? ` · ${task.title}` : ""}. Open the sprint menu.`
+  );
+  renderFocusMenu();
+  renderFocusMini();
+}
+
+function renderFocusMenu() {
+  if (!focusMenuOpen) return;
+  const session = focusState.session;
+  const phase = session.phase;
+  if (phase === "idle") {
+    setFocusMenuOpen(false, false);
+    return;
+  }
+
+  const task = activeFocusTask();
+  const offer = phase === "offer";
+  const phaseLabel = offer
     ? (session.offer === "break" ? "Break over" : "Sprint done")
-    : (session.phase === "focus" ? "Focus" : "Break");
-  focusPill.title = task ? `${label} · ${task.title}` : label;
-  focusPill.setAttribute("aria-label", `Return to focus session: ${label}${task ? ` · ${task.title}` : ""}`);
+    : (phase === "focus" ? "Focus" : "Break");
+  focusMenu.classList.toggle("is-break", phase === "break");
+  focusMenuPhase.textContent = session.running || offer ? phaseLabel : `${phaseLabel} · paused`;
+  focusMenuTask.textContent = task ? task.title : "";
+  focusMenuTask.hidden = !task;
+  focusMenuPause.hidden = offer;
+  focusMenuPauseLabel.textContent = session.running ? "Pause" : "Resume";
+  focusMenuEndLabel.textContent = phase === "focus"
+    ? "End sprint"
+    : phase === "break" ? "End break" : "Done";
+  focusMenuMini.setAttribute("aria-pressed", String(focusMiniOpen));
+  focusMenuMiniLabel.textContent = focusMiniOpen ? "Dock mini timer" : "Pop out mini timer";
+
+  // Minutes are only committed when a sprint ends, so add the live sprint
+  // time to the goal line the same way the dock does.
+  const sprintMin = phase === "focus"
+    ? Math.max(0, Math.floor((session.totalMs - focusRemainingMs()) / 60000))
+    : 0;
+  focusMenuGoal.textContent = `Today’s goal: ${focusState.dayMin + sprintMin} of ${focusState.settings.goalMin} min`;
+}
+
+function setFocusMenuOpen(open, returnFocus = true) {
+  const next = Boolean(open);
+  if (next === focusMenuOpen) {
+    if (next) renderFocusMenu();
+    return;
+  }
+
+  focusMenuOpen = next;
+  focusMenu.hidden = !next;
+  focusPill.setAttribute("aria-expanded", String(next));
+
+  if (next) {
+    renderFocusMenu();
+    cancelAnimationFrame(focusMenuFocusFrame);
+    focusMenuFocusFrame = requestAnimationFrame(() => {
+      focusMenuFocusFrame = 0;
+      if (!focusMenuOpen) return;
+      const first = focusMenu.querySelector(".focus-menu-item:not([hidden])");
+      if (first) first.focus({ preventScroll: true });
+    });
+    return;
+  }
+
+  cancelAnimationFrame(focusMenuFocusFrame);
+  focusMenuFocusFrame = 0;
+  if (!returnFocus) return;
+  if (focusPill.getClientRects().length) focusPill.focus({ preventScroll: true });
+}
+
+function renderFocusMini() {
+  if (!focusMiniOpen) return;
+  const session = focusState.session;
+  const phase = session.phase;
+  if (phase === "idle") {
+    setFocusMiniOpen(false, false);
+    return;
+  }
+
+  const task = activeFocusTask();
+  const offer = phase === "offer";
+  const phaseLabel = offer
+    ? (session.offer === "break" ? "Break over" : "Sprint done")
+    : (phase === "focus" ? "Focus" : "Break");
+  focusMini.classList.toggle("is-break", phase === "break");
+  focusMini.classList.toggle("is-paused", !session.running && !offer);
+  focusMiniPhase.textContent = session.running || offer ? phaseLabel : `${phaseLabel} · paused`;
+  focusMiniClock.textContent = offer
+    ? (session.offer === "break" ? "Ready" : "Done")
+    : formatFocusTimer(focusRemainingMs());
+  focusMiniTask.textContent = task ? task.title : "";
+  focusMiniTask.hidden = !task;
+  focusMiniToggle.hidden = offer;
+  focusMiniToggle.textContent = session.running ? "Pause" : "Resume";
+}
+
+function setFocusMiniOpen(open, returnFocus = true) {
+  const next = Boolean(open) && focusState.session.phase !== "idle";
+  if (next === focusMiniOpen) {
+    if (next) renderFocusMini();
+    return;
+  }
+
+  focusMiniOpen = next;
+  focusMini.hidden = !next;
+  if (next) {
+    renderFocusMini();
+    // If the viewport shrank since the timer was dragged, put it back where
+    // the default dock keeps it inside the screen.
+    const rect = focusMini.getBoundingClientRect();
+    if (rect.right > window.innerWidth || rect.bottom > window.innerHeight) {
+      focusMini.style.left = "";
+      focusMini.style.top = "";
+      focusMini.style.right = "";
+      focusMini.style.bottom = "";
+    }
+  }
+  if (focusMenuOpen) renderFocusMenu();
+  if (!next && returnFocus && focusPill.getClientRects().length) {
+    focusPill.focus({ preventScroll: true });
+  }
+}
+
+/* Drag the mini timer by its header. It is fixed-position, so left/top are
+   viewport coordinates; the default bottom-right dock is cleared on first
+   drag and the panel is clamped to stay reachable. */
+function endFocusMiniDrag(event) {
+  if (!focusMiniDrag || (event && event.pointerId !== focusMiniDrag.id)) return;
+  focusMiniDrag = null;
+  focusMini.classList.remove("is-dragging");
 }
 
 function renderFocusSettings() {
@@ -5346,20 +5528,7 @@ function renderFocusSettings() {
 }
 
 /* Focus controls */
-focusStartButton.addEventListener("click", () => setFocusDeskOpen(!focusDeskOpen));
-focusRow.addEventListener("click", () => {
-  // The row toggles its panel; a live session is already in the dock.
-  if (focusDeskOpen) {
-    closeFocusDesk();
-    return;
-  }
-  if (focusState.session.phase !== "idle") {
-    revealFocusDock();
-    return;
-  }
-  if (activeView !== "today") setPlannerView("today");
-  setFocusDeskOpen(true);
-});
+focusStartButton.addEventListener("click", () => setFocusDeskOpen(!focusDeskOpen, true, focusStartButton));
 focusDeskCloseButton.addEventListener("click", () => closeFocusDesk());
 focusDeskTasks.addEventListener("click", event => {
   const button = event.target.closest("[data-focus-task]");
@@ -5393,7 +5562,92 @@ focusOfferBreakButton.addEventListener("click", () => {
 });
 focusOfferKeepButton.addEventListener("click", () => beginFocus(focusState.session.taskId));
 focusOfferDoneButton.addEventListener("click", endFocus);
-focusPill.addEventListener("click", revealFocusDock);
+/* The title-bar Focus pill is both the idle entry point and, once a sprint is
+   live, the sprint menu's anchor. Every item calls the dock's own action. */
+focusPill.addEventListener("click", () => {
+  if (focusState.session.phase === "idle") {
+    if (focusDeskOpen) {
+      closeFocusDesk();
+      return;
+    }
+    if (activeView !== "today") setPlannerView("today");
+    setFocusDeskOpen(true, true, focusPill);
+    return;
+  }
+  setFocusMenuOpen(!focusMenuOpen, true);
+});
+
+focusMenuPause.addEventListener("click", () => {
+  if (focusState.session.running) pauseFocus();
+  else resumeFocus();
+});
+focusMenuFull.addEventListener("click", () => {
+  setFocusMenuOpen(false, false);
+  setFocusModeOpen(true, true, focusPill);
+});
+focusMenuMini.addEventListener("click", () => {
+  setFocusMenuOpen(false, false);
+  setFocusMiniOpen(!focusMiniOpen, false);
+  if (focusMiniOpen) focusMiniToggle.focus({ preventScroll: true });
+});
+focusMenuEnd.addEventListener("click", () => {
+  setFocusMenuOpen(false, false);
+  endFocus();
+  if (focusPill.getClientRects().length) focusPill.focus({ preventScroll: true });
+});
+focusMenu.addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const items = Array.from(focusMenu.querySelectorAll(".focus-menu-item"))
+    .filter(item => !item.hidden && item.getClientRects().length);
+  if (!items.length) return;
+  event.preventDefault();
+  const index = items.indexOf(document.activeElement);
+  const next = event.key === "Home"
+    ? 0
+    : event.key === "End"
+      ? items.length - 1
+      : event.key === "ArrowDown"
+        ? (index + 1) % items.length
+        : (index - 1 + items.length) % items.length;
+  items[next].focus({ preventScroll: true });
+});
+
+focusMiniClose.addEventListener("click", () => setFocusMiniOpen(false, true));
+focusMiniToggle.addEventListener("click", () => {
+  if (focusState.session.running) pauseFocus();
+  else resumeFocus();
+});
+focusMiniClock.addEventListener("click", () => setFocusModeOpen(true, true, focusMiniClock));
+focusMini.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  setFocusMiniOpen(false, true);
+});
+focusMiniHandle.addEventListener("pointerdown", event => {
+  if (event.button !== 0) return;
+  if (event.target.closest("button")) return;
+  const rect = focusMini.getBoundingClientRect();
+  focusMiniDrag = {
+    id: event.pointerId,
+    dx: event.clientX - rect.left,
+    dy: event.clientY - rect.top
+  };
+  focusMini.classList.add("is-dragging");
+  focusMiniHandle.setPointerCapture(event.pointerId);
+});
+focusMiniHandle.addEventListener("pointermove", event => {
+  if (!focusMiniDrag || event.pointerId !== focusMiniDrag.id) return;
+  const width = focusMini.offsetWidth;
+  const height = focusMini.offsetHeight;
+  const left = Math.min(window.innerWidth - width - 8, Math.max(8, event.clientX - focusMiniDrag.dx));
+  const top = Math.min(window.innerHeight - height - 8, Math.max(8, event.clientY - focusMiniDrag.dy));
+  focusMini.style.left = `${Math.round(left)}px`;
+  focusMini.style.top = `${Math.round(top)}px`;
+  focusMini.style.right = "auto";
+  focusMini.style.bottom = "auto";
+});
+focusMiniHandle.addEventListener("pointerup", endFocusMiniDrag);
+focusMiniHandle.addEventListener("pointercancel", endFocusMiniDrag);
 focusSettingsButton.addEventListener("click", () => setFocusSettingsOpen(!focusSettingsOpen));
 
 /* Full-window focus mode shares the dock's controls and state. The buttons
@@ -5467,14 +5721,27 @@ document.addEventListener("click", event => {
   // Use the dispatch path: picking a task re-renders the list, so the clicked
   // button is already detached from the document by the time this runs.
   const path = event.composedPath ? event.composedPath() : [];
-  if (path.includes(focusDesk) || path.includes(focusRow) || path.includes(focusStartButton)) return;
+  if (path.includes(focusDesk) || path.includes(focusStartButton) || path.includes(focusPill)) return;
   closeFocusDesk(false);
+});
+
+document.addEventListener("click", event => {
+  if (!focusMenuOpen) return;
+  // The pill toggles the menu itself; anything else outside it closes.
+  const path = event.composedPath ? event.composedPath() : [];
+  if (path.includes(focusMenu) || path.includes(focusPill)) return;
+  setFocusMenuOpen(false, false);
 });
 
 document.addEventListener("keydown", event => {
   if (event.key === "Escape" && focusModeOpen) {
     event.preventDefault();
     setFocusModeOpen(false);
+    return;
+  }
+  if (event.key === "Escape" && focusMenuOpen) {
+    event.preventDefault();
+    setFocusMenuOpen(false, true);
     return;
   }
   if (event.key === "Escape" && focusSettingsOpen) {
@@ -5743,6 +6010,8 @@ function getWindowHeightLimit(top = 0) {
 // Focus mode made the Planner taller than it used to be. On screens shorter
 // than roughly 1000px its natural height pushes quick capture below the fold,
 // so cap it at the space above the dock and let the task list scroll instead.
+// Phones get the same cap: their fixed dock would otherwise cover the status
+// line (or the bottom of quick capture) on shorter viewports.
 function fitPlannerHeight() {
   const surface = surfaces.find(item => item.dataset.surface === "planner");
   if (!surface) return;
@@ -5751,7 +6020,6 @@ function fitPlannerHeight() {
   surface.classList.remove("window-height-capped");
 
   if (
-    !canDragWindows() ||
     surface.classList.contains("window-closed") ||
     surface.classList.contains("window-minimized") ||
     surface.classList.contains("window-resized") ||
@@ -5889,7 +6157,9 @@ function keepWindowInView(name) {
 function startWindowDrag(event) {
   if (!canDragWindows()) return;
   if (event.button !== 0) return;
-  if (event.target.closest(".window-controls")) return;
+  // Controls living in the title bar (traffic lights, focus play, timer pill)
+  // own their clicks; only the empty bar drags the window.
+  if (event.target.closest("button")) return;
 
   const surface = event.currentTarget.closest("[data-surface]");
   if (!surface || surface.classList.contains("window-fullscreen")) return;
